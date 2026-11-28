@@ -33,4 +33,16 @@ func run():
 		var restored = D.new(); check("timed full day resume "+id,restored.resume(D.TEST_DAY_SAVE) and restored.state == split.state and is_equal_approx(restored.resume_fraction,.625)); split = restored
 	check("timed uninterrupted and resumed morning equivalent",timed.finish() == split.finish() and timed.state.cash == 2 and timed.state.shift_pay == 72)
 	split.reset(D.TEST_DAY_SAVE)
+	# A corrupt completion flag cannot manufacture a morning or mutate a valid active run.
+	var live = D.new()
+	check("fixture accepts ready",live.choose("ready"))
+	check("fixture save with resume metadata",live.save(D.TEST_DAY_SAVE,Vector3(1,0,-1),.625))
+	var restored_live = D.new()
+	check("fixture resumes metadata",restored_live.resume(D.TEST_DAY_SAVE))
+	var prior_state: Dictionary = restored_live.state.duplicate(true)
+	var prior_history: Array = restored_live.history.duplicate()
+	check("write malformed finished flag",D.SaveGame.write({"after_work_schema":2,"history":[],"finished":true,"fraction":0.0},D.TEST_DAY_SAVE))
+	check("reject finished flag before evening",not restored_live.resume(D.TEST_DAY_SAVE))
+	check("invalid finished flag preserves live state and resume metadata",restored_live.state == prior_state and restored_live.history == prior_history and restored_live.has_resume_position and restored_live.resume_position == Vector3(1,0,-1) and is_equal_approx(restored_live.resume_fraction,.625))
+	restored_live.reset(D.TEST_DAY_SAVE)
 	quit(1 if failures else 0)

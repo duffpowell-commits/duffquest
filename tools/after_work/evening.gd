@@ -102,7 +102,13 @@ func resume(path: String = SAVE) -> bool:
 			state = old
 			history = old_history
 			return false
-	if data.finished: finish()
+	if data.finished:
+		finish()
+		# A full-day save may claim completion before the day can legally end.
+		if not state.finished:
+			state = old
+			history = old_history
+			return false
 	has_resume_position = false
 	resume_fraction = 0.0
 	var fraction = data.get("fraction", 0.0)
