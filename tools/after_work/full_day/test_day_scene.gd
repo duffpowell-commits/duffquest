@@ -62,9 +62,10 @@ func navigate(id: String) -> bool:
 func action(id: String, capture_name := "") -> bool:
 	if not await navigate(id): check("navigate to "+id,false); return false
 	check("walkable path to "+id,true)
-	check("nearby label matches "+id,s.spot_label.visible and s.spot_label.text == s.active_spots()[id][0])
+	check("nearby label matches "+id,s.marker.visible and s.prompt.text == "Use %s" % s.active_spots()[id][0])
 	await tap(s.prompt)
 	check("contextual prompt "+id,s.pending == id and s.card.visible)
+	await frames(2); check_layout()
 	if capture_name != "": await snap(capture_name)
 	if s.confirm.disabled: await tap(s.cancel); return false
 	await tap(s.confirm)
@@ -75,9 +76,31 @@ func new_scene() -> void:
 		if s.active: break
 		await phys(1)
 	await phys(2)
+func check_layout() -> void:
+	if DisplayServer.get_name() == "headless": return # No physical viewport or touch scale in the dummy driver.
+	var area := Rect2(Vector2.ZERO,s.hud.size)
+	var controls: Array = [s.hud.get_node("Bar"),s.pause_button,s.save_button,s.reset_button,s.joy,s.hud.get_node("NoticePanel"),s.prompt,s.card,s.journal,s.pause_sheet]
+	for c in controls:
+		if c.visible: check("visible HUD within viewport "+c.name,area.encloses(c.get_rect()))
+	for a in [s.pause_button,s.save_button,s.reset_button,s.prompt]:
+		if a.visible:
+			var physical := root.get_final_transform().basis_xform(a.size)
+			check("touch size "+a.text,physical.x >= 44 and physical.y >= 44)
+	for a in [s.joy,s.hud.get_node("NoticePanel"),s.prompt]:
+		for b in [s.joy,s.hud.get_node("NoticePanel"),s.prompt]:
+			if a != b and a.visible and b.visible: check("separate controls",not a.get_rect().intersects(b.get_rect()))
 func run() -> void:
 	out = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() else ""
-	await new_scene(); s.reset_preview(); await phys(3)
+	await new_scene(); s.reset_preview(); await phys(3); await frames(3)
+	check_layout()
+	await tap(s.pause_button); check("pause opens",s.paused_preview and s.pause_sheet.visible)
+	var held: float = s.clock_accum; await phys(10)
+	check("paused time holds",s.clock_accum == held)
+	await tap(s.large_button); await tap(s.contrast_button); await frames(3)
+	check("large text and high contrast",s.large_text and s.high_contrast)
+	check_layout(); await snap("pause-accessibility")
+	await tap(s.pause_resume); check("resume restores navigation",not s.paused_preview and s.joy.visible)
+	await frames(3); check_layout()
 	var route := ["ready","travel","prep","wash","grill","fryer","salad","pass","close","home","bill","eat","rest","bed"]
 	var reference: Dictionary = {}
 	for replay_index in 2:
@@ -100,6 +123,7 @@ func run() -> void:
 			if id == "prep" and replay_index == 0:
 				var t := Time.get_ticks_usec(); await frames(60); print("KITCHEN_PERF mean_ms=",(Time.get_ticks_usec()-t)/60000.0," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		check("next morning correct",s.loop.state.finished and s.loop.state.cash == 2 and s.loop.state.energy == 97 and s.loop.state.day == 8)
+		await frames(3); check_layout()
 		if replay_index == 0:
 			reference = s.loop.state.duplicate(true); await snap("15-next-morning")
 		else: check("uninterrupted and interrupted UI day identical",reference == s.loop.state)
