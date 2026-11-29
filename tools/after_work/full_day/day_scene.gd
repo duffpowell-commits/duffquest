@@ -116,6 +116,7 @@ func _notification(what: int) -> void:
 	super._notification(what)
 	if active and what == NOTIFICATION_APPLICATION_PAUSED and not paused_preview and not loop.state.finished: toggle_pause()
 func toggle_pause() -> void:
+	if not paused_preview and (not active or loop.state.finished): return
 	paused_preview = not paused_preview
 	stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	if paused_preview: checkpoint()
@@ -130,6 +131,7 @@ func build_hud() -> void:
 	large_button = button("Text: standard",func(): large_text = not large_text; apply_accessibility()); large_button.custom_minimum_size.y = 70; v.add_child(large_button)
 	contrast_button = button("Contrast: standard",func(): high_contrast = not high_contrast; apply_accessibility()); contrast_button.custom_minimum_size.y = 70; v.add_child(contrast_button)
 	pause_sheet.hide(); replay.text = "Replay day"
+	replay.custom_minimum_size.y = 72
 	# Keep the replay action on-screen even when the large-text journal wraps.
 	var journal_v := journal_text.get_parent()
 	journal_scroll = ScrollContainer.new(); journal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
