@@ -163,6 +163,48 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Export and sign separate one-time S26 test app
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 41d56f5855cb80b06689c2192416d2ab5517ca18
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          preview="$work/project"
+          bash tools/after_work/prepare_full_day.sh "$preview"
+          old=com.duffpowell.duffquest.fulldaypreview
+          new=com.duffpowell.duffquest.fulldaypreview.s26test
+          grep -Fx "package/unique_name=\"$old\"" "$preview/export_presets.cfg"
+          sed -i "s/^package\/unique_name=\"$old\"$/package\/unique_name=\"$new\"/;s/WRR Full Day Preview/WRR Full Day S26 Test/g" "$preview/export_presets.cfg" "$preview/project.godot"
+          grep -Fx "package/unique_name=\"$new\"" "$preview/export_presets.cfg"
+          grep -Fx 'package/signed=false' "$preview/export_presets.cfg"
+          mkdir -p "$PWD/preview-s26-test"
+          godot --headless --path "$preview" --import 2>&1 | tee preview-s26-test/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error" preview-s26-test/import.log
+          godot --headless --path "$preview" --export-debug Android "$work/unsigned.apk" 2>&1 | tee preview-s26-test/export.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Export failed" preview-s26-test/export.log
+          SDK="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          # Use the existing fail-closed preview authority repair, scoped to the new test package only.
+          for f in sign_preview.sh repair_preview_manifest.py; do
+            sed "s/com.duffpowell.duffquest.fulldaypreview/$new/g" "tools/after_work/$f" > "$work/$f"
+          done
+          export WRR_PREVIEW_DEBUG_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$work/test.keystore" -storepass:env WRR_PREVIEW_DEBUG_PASSWORD -keypass:env WRR_PREVIEW_DEBUG_PASSWORD -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=WRR isolated one-time S26 test, O=3 Eyed Fox Studios"
+          bash "$work/sign_preview.sh" "${SDK%/}" "$work/unsigned.apk" "$work/test.keystore" "$PWD/preview-s26-test/wrr-full-day-s26-test.apk" | tee preview-s26-test/signature.txt
+          unset WRR_PREVIEW_DEBUG_PASSWORD
+          "${SDK}aapt" dump badging preview-s26-test/wrr-full-day-s26-test.apk > preview-s26-test/badging.txt
+          grep -F "package: name='$new'" preview-s26-test/badging.txt
+          grep -q '^application-debuggable' preview-s26-test/badging.txt
+          unzip -tq preview-s26-test/wrr-full-day-s26-test.apk
+          printf '%s\n' "$(git rev-parse HEAD)" > preview-s26-test/source-commit.txt
+          printf '%s\n' 'One-time isolated test install. Original app/save untouched. Not upgrade-compatible; no retained test signing key.' > preview-s26-test/INSTALL.txt
+          (cd preview-s26-test && sha256sum wrr-full-day-s26-test.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wrr-full-day-s26-test-41d56f5
+          path: preview-s26-test/
+          if-no-files-found: error
+          retention-days: 7
+
   export:
     if: github.ref != 'refs/heads/preview/full-day-s26-polish' && github.head_ref != 'preview/full-day-s26-polish'
     needs: test
