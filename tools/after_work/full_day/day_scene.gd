@@ -2,6 +2,7 @@ extends "res://apartment_preview.gd"
 const Day = preload("res://tools/after_work/day.gd")
 const Kitchen = preload("res://kitchen_preview.gd")
 const Outfit = preload("res://kitchen_outfit.gd")
+const Sink = preload("res://dish_sink.gd")
 const WAKE := Vector3(-1.97,0,1.7)
 const KITCHEN_START := Vector3(-3.5,0,.75)
 const DAY_SPOTS := {
@@ -24,6 +25,9 @@ var large_text := false
 var high_contrast := false
 var portrait := false
 var camera_player := Vector3.INF
+## Dish-pit minigame replaces only the instant wash confirmation.
+var sink: Control
+var sink_open := false
 func _ready() -> void:
 	loop = Day.new()
 	if storage_path == Evening.SAVE: storage_path = Day.DAY_SAVE
@@ -101,7 +105,7 @@ func update_camera() -> void:
 	camera.position = at; camera.look_at(target)
 	camera_player = player.position
 func _physics_process(delta: float) -> void:
-	if paused_preview:
+	if paused_preview or sink_open:
 		update_locomotion(0); return
 	super._physics_process(delta)
 	if portrait and player.position.distance_squared_to(camera_player) > .000004: update_camera()
@@ -115,6 +119,12 @@ func _input(e: InputEvent) -> void:
 	if paused_preview:
 		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE: toggle_pause()
 		return
+	if sink_open:
+		# Touches go to the sink's own GUI; the joystick never steals them.
+		if e is InputEventKey and e.pressed and not e.echo:
+			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE]: sink.tap()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE and pending.is_empty():
 		toggle_pause(); return
 	super._input(e)
@@ -126,9 +136,12 @@ func toggle_pause() -> void:
 	paused_preview = not paused_preview
 	stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	if paused_preview: checkpoint()
+	if sink_open: sink.freeze(paused_preview); sink.visible = not paused_preview
 	refresh()
 func build_hud() -> void:
 	super.build_hud()
+	sink = Sink.new(); sink.name = "DishSink"; hud.add_child(sink)
+	sink.progressed.connect(sink_progress); sink.finished.connect(sink_finished); sink.cancelled.connect(sink_cancelled)
 	pause_button = button("Pause",toggle_pause); hud.add_child(pause_button)
 	pause_sheet = create_sheet(); var v := VBoxContainer.new(); pause_sheet.add_child(v)
 	v.add_theme_constant_override("separation",10)
@@ -159,6 +172,7 @@ func apply_accessibility() -> void:
 		b.bg_color = Color.BLACK if high_contrast else Color("#211c19",.98)
 		b.border_color = Color.WHITE if high_contrast else Color("#b08a4f")
 		p.add_theme_stylebox_override("panel",b)
+	if sink: sink.set_accessibility(large_text,high_contrast)
 	layout_hud(); refresh()
 func layout_hud() -> void:
 	if not hud or not journal or not pause_button: return
@@ -176,6 +190,9 @@ func layout_hud() -> void:
 	prompt.position = Vector2(sz.x-248,sz.y-102); prompt.size = Vector2(236,82); prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	n.position = Vector2(12,sz.y-264) if portrait else Vector2(174,sz.y-100)
 	n.size = Vector2(sz.x-24,82) if portrait else Vector2(maxf(160,sz.x-438),88)
+	if sink:
+		var sink_top := 200.0 if portrait else 94.0
+		sink.position = Vector2(12,sink_top); sink.size = Vector2(sz.x-24,sz.y-sink_top-12)
 	notice.size = n.size-Vector2(24,12)
 	for sheet in [card,journal,pause_sheet]:
 		var width := minf(sz.x-24,(520 if portrait else 680) if sheet == journal else 480)
@@ -194,13 +211,37 @@ func free_position(p: Vector3) -> bool:
 func confirm_action() -> void:
 	if pending == "reset" or pending == "bed" or loop.state.phase == "evening": super.confirm_action(); return
 	if pending.is_empty(): return
+	if pending == "wash" and loop.reason("wash").is_empty(): pending = ""; open_sink(); return
 	var id := pending; pending = ""
 	if loop.choose(id): sync_zone(); nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	refresh()
 func update_card() -> void:
 	super.update_card()
+	if pending == "wash" and loop.reason("wash").is_empty():
+		var done: int = loop.wash_racked
+		card_body.text = "45 min   |   $0\nScrub, rinse and rack %d plates.\n%s" % [Sink.PLATES,"%d racked. Pick up where you left off." % done if done else "Drag, or tap the big button."]
+		confirm.text = "Keep washing" if done else "Start washing"
 	if pending == "close": card_body.text = "8 station records  |  Grade A\n+$72 pay  |  -20 energy\nClock out once. No meal refill in this fixture."; confirm.text = "Collect pay"
+func open_sink() -> void:
+	if sink_open or loop.state.phase != "wash" or loop.state.finished: return
+	sink_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
+	actor.turn_to(PI/2) # Face the sink basin (west of the spot).
+	sink.set_accessibility(large_text,high_contrast); sink.begin(loop.wash_racked)
+	status = ""; refresh()
+func sink_progress(racked: int) -> void:
+	if sink_open and loop.record_wash_progress(racked): checkpoint(); status = sink.hint.text
+func sink_finished() -> void:
+	# The one place the wash reward is applied; phase/choose guards make a repeat a no-op.
+	if not sink_open: return
+	sink_open = false; sink.close()
+	if loop.choose("wash"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
+	refresh()
+func sink_cancelled() -> void:
+	if not sink_open: return
+	sink_open = false; checkpoint(); status = "Dishes can wait. They will. (%d of %d racked)" % [loop.wash_racked,Sink.PLATES]
+	refresh()
 func reset_preview() -> void:
+	if sink_open: sink_open = false; sink.close()
 	super.reset_preview(); sync_zone(); player.position = WAKE; status = "7 AM. Get ready first."; refresh()
 func refresh() -> void:
 	if nearest != "" and not active_spots().has(nearest): nearest = ""
@@ -208,8 +249,9 @@ func refresh() -> void:
 	if pause_sheet:
 		pause_button.visible = not loop.state.finished and pending.is_empty() and not paused_preview
 		pause_sheet.visible = paused_preview
-		if paused_preview:
+		if paused_preview or sink_open:
 			for control in [joy,prompt,save_button,reset_button,card,hud.get_node("NoticePanel")]: control.hide()
+			if sink_open: marker.hide(); spot_label.hide()
 		# The world marker stays clear of the HUD; its matching prompt is always readable.
 		if in_kitchen or portrait: spot_label.visible = false
 		layout_hud.call_deferred()

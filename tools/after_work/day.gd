@@ -15,6 +15,9 @@ const DAY_ACTIONS := {
 	"close": {"title":"Close shift / collect pay", "minutes":0,"quip":"Clock out. Grade A. My feet have filed a formal complaint."},
 	"home": {"title":"Bus home", "minutes":15,"quip":"Home. The second shift is called being alive."},
 }
+## Dish-sink minigame: plates racked before the single wash reward. Never the reward itself.
+const WASH_PLATES := 3
+var wash_racked := 0
 const STATION_BATCHES := {"prep":["quiz"],"wash":["prep"],"grill":["temp"],"fryer":["pickles","fryer"],"salad":["salad"],"pass":["sandwich","garnish"]}
 func opening() -> Dictionary:
 	var result := super.opening()
@@ -47,6 +50,12 @@ func choose(id: String) -> bool:
 		state.cash += state.shift_pay; state.energy = maxi(1,state.energy-Shift.ENERGY_COST.full); state.relationship -= 5; state.paid = true
 	state.phase = "evening" if id == "home" else ORDER[ORDER.find(id)+1]
 	state.last = a.quip; history.append(id)
+	if id == "wash": wash_racked = 0
+	return true
+## Interim sink progress. Capped below the plate count: only choose("wash") completes the task.
+func record_wash_progress(racked: int) -> bool:
+	if state.finished or state.phase != "wash": return false
+	wash_racked = clampi(racked,0,WASH_PLATES-1)
 	return true
 func elapse(minutes: int) -> int:
 	# Daytime is scheduled by completed shift actions; the original continuous clock is evening-only.
@@ -56,3 +65,21 @@ func finish() -> Dictionary:
 	super.finish(); state.phase = "morning"; state.day_clock = 420
 	return state.duplicate(true)
 func _safe(path: String) -> bool: return path == DAY_SAVE or path == TEST_DAY_SAVE
+func save(path: String = SAVE, position = null, fraction := 0.0) -> bool:
+	if not _safe(path): return false
+	var payload := {"after_work_schema": 2, "history": history.duplicate(), "finished": state.finished, "fraction": clampf(fraction, 0.0, .999999)}
+	if position is Vector3: payload["position"] = [position.x, position.y, position.z]
+	if state.phase == "wash" and wash_racked > 0: payload["wash_racked"] = wash_racked
+	return SaveGame.write(payload, path)
+func resume(path: String = SAVE) -> bool:
+	var prior := wash_racked
+	# A rejected save restores the live run, including its interim sink progress.
+	if not super.resume(path): wash_racked = prior; return false
+	wash_racked = 0
+	if state.phase == "wash":
+		var racked = SaveGame.read(path).get("wash_racked", 0)
+		if (racked is int or racked is float) and is_finite(float(racked)): wash_racked = clampi(int(racked),0,WASH_PLATES-1)
+	return true
+func reset(path: String = SAVE) -> void:
+	super.reset(path)
+	if _safe(path): wash_racked = 0

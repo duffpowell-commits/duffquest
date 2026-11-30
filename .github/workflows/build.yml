@@ -77,7 +77,7 @@ jobs:
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-model.log
             grep -q "^PASS " preview-model.log
           done
-          for f in test_3d.gd test_day_scene.gd test_motion.gd; do
+          for f in test_3d.gd test_day_scene.gd test_motion.gd test_dish_sink.gd; do
             timeout 600 godot --headless --path "$preview" --resolution 844x390 --script "$f" 2>&1 | tee preview-touch.log
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-touch.log
             grep -q "^PASS " preview-touch.log
@@ -87,7 +87,24 @@ jobs:
             xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_day_scene.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-render-$size.log"
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-render-$size.log"
             grep -Fq "PASS uninterrupted and interrupted UI day identical" "preview-render-$size.log"
+            # Dish pit: real touches for completion, cancel, pause, background, cold resume and layout.
+            xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_dish_sink.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-sink-$size.log"
+            ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-sink-$size.log"
+            grep -Fq "PASS finishing completes wash exactly once" "preview-sink-$size.log"
           done
+          # Dish-pit gameplay footage at a human pace, both orientations. The movie writer records the
+          # project window size, so a throwaway copy of project.godot sets it per orientation.
+          mkdir -p preview-renders/dish-pit
+          cp "$preview/project.godot" "$RUNNER_TEMP/project.godot.orig"
+          for o in landscape:844:390 portrait:390:844; do
+            IFS=: read -r name w h <<< "$o"
+            sed "s/^window\/size\/window_width_override=.*/window\/size\/window_width_override=$w/;s/^window\/size\/window_height_override=.*/window\/size\/window_height_override=$h/" "$RUNNER_TEMP/project.godot.orig" > "$preview/project.godot"
+            xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 30 --write-movie "$PWD/preview-renders/dish-pit/$name.avi" --script capture_sink.gd -- "$name" 2>&1 | tee "preview-sink-footage-$name.log"
+            ! grep -E "SCRIPT ERROR|Parse Error" "preview-sink-footage-$name.log"
+            grep -Eq "SINK_PACED_SECONDS .* phase=grill washes=1" "preview-sink-footage-$name.log"
+            if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/dish-pit/$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/dish-pit/$name.mp4" && rm "preview-renders/dish-pit/$name.avi"; fi
+          done
+          cp "$RUNNER_TEMP/project.godot.orig" "$preview/project.godot"
           # Before/after both use the same capture script and real Godot renderer.
           if [[ "$GITHUB_REF" == refs/heads/preview/full-day-walk-apron || "${GITHUB_HEAD_REF:-}" == preview/full-day-walk-apron ]]; then
             baseline=41d56f5855cb80b06689c2192416d2ab5517ca18
@@ -193,8 +210,87 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  full-day-dish-pit-apk:
+    # Owner-approved artifact-only packaging; never deploy or use production signing.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ccr-47c2c211-847imp'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Godot and templates
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors -o godot.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
+          unzip -q godot.zip
+          sudo mv Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
+          curl -fsSL --retry 5 --retry-all-errors -o tpl.tpz https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q tpl.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.7.tres <<TRES
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          TRES
+          cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
+      - name: Export and sign separate one-time dish-pit test app
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags --depth=1 origin 24499b58f2af8e1834f660cd9e18e63fcd69b069 2f0df832b92bf51ff59286dc851ee9f8051240b9
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          preview="$work/project"
+          bash tools/after_work/prepare_full_day.sh "$preview"
+          old=com.duffpowell.duffquest.fulldaypreview
+          new=com.duffpowell.duffquest.fulldaypreview.dishpittest
+          grep -Fx "package/unique_name=\"$old\"" "$preview/export_presets.cfg"
+          sed -i "s/^package\/unique_name=\"$old\"$/package\/unique_name=\"$new\"/;s/WRR Full Day Preview/WRR Full Day Dish Pit Test/g" "$preview/export_presets.cfg" "$preview/project.godot"
+          grep -Fx "package/unique_name=\"$new\"" "$preview/export_presets.cfg"
+          grep -Fx 'package/signed=false' "$preview/export_presets.cfg"
+          mkdir -p "$PWD/preview-dish-pit-test"
+          godot --headless --path "$preview" --import 2>&1 | tee preview-dish-pit-test/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error" preview-dish-pit-test/import.log
+          godot --headless --path "$preview" --export-debug Android "$work/unsigned.apk" 2>&1 | tee preview-dish-pit-test/export.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Export failed" preview-dish-pit-test/export.log
+          SDK="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          # Use the existing fail-closed preview authority repair, scoped to the new test package only.
+          for f in sign_preview.sh repair_preview_manifest.py; do
+            sed "s/com.duffpowell.duffquest.fulldaypreview/$new/g" "tools/after_work/$f" > "$work/$f"
+          done
+          export WRR_PREVIEW_DEBUG_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$work/test.keystore" -storepass:env WRR_PREVIEW_DEBUG_PASSWORD -keypass:env WRR_PREVIEW_DEBUG_PASSWORD -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=WRR isolated one-time dish-pit test, O=3 Eyed Fox Studios"
+          bash "$work/sign_preview.sh" "${SDK%/}" "$work/unsigned.apk" "$work/test.keystore" "$PWD/preview-dish-pit-test/wrr-full-day-dish-pit-test.apk" | tee preview-dish-pit-test/signature.txt
+          unset WRR_PREVIEW_DEBUG_PASSWORD
+          "${SDK}aapt" dump badging preview-dish-pit-test/wrr-full-day-dish-pit-test.apk > preview-dish-pit-test/badging.txt
+          grep -F "package: name='$new'" preview-dish-pit-test/badging.txt
+          grep -q '^application-debuggable' preview-dish-pit-test/badging.txt
+          unzip -tq preview-dish-pit-test/wrr-full-day-dish-pit-test.apk
+          printf '%s\n' "$(git rev-parse HEAD)" > preview-dish-pit-test/source-commit.txt
+          printf '%s\n' 'One-time isolated test install. Original app/save untouched. Not upgrade-compatible; no retained test signing key.' > preview-dish-pit-test/INSTALL.txt
+          (cd preview-dish-pit-test && sha256sum wrr-full-day-dish-pit-test.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wrr-full-day-dish-pit-test-${{ github.sha }}
+          path: preview-dish-pit-test/
+          if-no-files-found: error
+          retention-days: 7
+
   export:
-    if: github.ref != 'refs/heads/preview/full-day-s26-polish' && github.head_ref != 'preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.head_ref != 'preview/full-day-walk-apron'
+    if: github.ref != 'refs/heads/preview/full-day-s26-polish' && github.head_ref != 'preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.head_ref != 'preview/full-day-walk-apron' && github.ref != 'refs/heads/ccr-47c2c211-847imp' && github.head_ref != 'ccr-47c2c211-847imp'
     needs: test
     runs-on: ubuntu-latest
     permissions:

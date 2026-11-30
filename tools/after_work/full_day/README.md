@@ -74,3 +74,38 @@ Isolated branch `preview/full-day-walk-apron` begins at verified `41d56f5855cb80
 At full input the old rig chose running at 0.538× speed; its measured walking speed is 1.280 m/s and running speed 4.833 m/s. Full-day alone now selects the approved walking cycle, scales playback to measured real ground speed and blends to idle with a small hysteresis band. Movement velocity, collision, controls, clock and state are unchanged. The apron is one skinned mesh with normalized hip, lower spine and upper-leg weights, fitted to Duff's measured waist and thighs. The original body mesh, texture/UVs, clips, hair and tattoos are unchanged. No cloth simulation or new render material pass.
 
 Verification: `test_motion.gd` reproduced the speed and unskinned-apron failures on the source (4 failures), then passed after the fix. Local engine capture uses `capture_motion.gd` on both versions, scripted full/half-stick movement, stop and pause/resume. The full-day functional suite includes save/reload after prep, close and eat and compares final uninterrupted/resumed state. Local engine outputs are review evidence, not a physical device performance or absolute clipping guarantee. CI runs the existing three viewport regressions and captures before/after motion footage; it packages only `com.duffpowell.duffquest.fulldaypreview.walkaprontest` with a disposable test key, verifies signature/ZIP/alignment/badging and uploads a seven-day artifact with source SHA and checksum. No release, shared preview overwrite, merge, production signing or old-save upgrade claim. Fresh install required; the follow-up S26 visual/performance acceptance remains outstanding.
+
+## Dish pit minigame follow-up (Nov 30)
+
+Isolated branch `ccr-47c2c211-847imp`, begins at Duff's phone-approved walk/apron candidate `775a5f6a2ab47d47d7ffd1df83be1eefbfa80104` (PR #241). Only the dish-sink station changed. Walk cycle, apron, movement speed (2.6 m/s), kitchen art, schedule, pay, energy, rapport and every other station are untouched.
+
+**What it is.** Confirming the dish sink now opens a short dish pit instead of finishing instantly: three plates, each scrub → rinse → rack.
+- Scrub: drag back and forth across the grime (ketchup smear, grease ring, baked-on cheese with two stubborn spots). Grime fades under the brush, suds appear, a sparkle when it's clean.
+- Rinse: drag the plate under the running tap; the stream splashes on it and washes the suds off.
+- Rack: drag it onto the drying rack; a soft clink, and the rack fills up.
+- Accessible alternative: one big full-width button does a fixed share of the current step (4 taps scrub, 3 rinse, 1 rack; 24 taps total). Keyboard E/Space does the same. Large text and high contrast from the pause menu reach the sink too.
+- Feedback is procedural (no assets, nothing paid): drawn steel basin, faucet, dishwater foam, sponge, wire rack; running-tap loop (louder while rinsing), scrub squeak, rack clink, all quiet.
+- Pace: a brisk scripted player with no hesitation finishes in about 21 s after opening the sink (`capture_sink.gd` prints `SINK_PACED_SECONDS`); a real player should land in the 20–40 s window.
+
+**Reward and safety rules (decisions).**
+- The existing `wash` action is still the only reward (+45 min, the `prep` station record). It's applied in exactly one place, when the third plate is racked, via the unchanged `Day.choose("wash")`. Phase and choose guards make any repeat a no-op.
+- Interim progress is whole racked plates only (`wash_racked`), capped at 2 of 3, so a save can never complete or skip the task. Saved in the same isolated preview save, only while the phase is `wash`. Tampered, junk or out-of-phase counts are clamped or ignored; a rejected save keeps the live run's progress. Older saves without the field load as 0.
+- Step away (top-right, away from the joystick thumb zone) closes with no reward. The plate in hand is kept for the session. A cold restart keeps racked plates and redoes the half-done one.
+- Pause, the Android background notification and Escape freeze and hide the sink and checkpoint. Resume continues the same plate. While it's open the joystick can't move Duff and the clock doesn't run (daytime is already action-scheduled).
+- Rotating mid-plate re-lays out the sink and keeps progress.
+
+**Tests.**
+- Root model `test_full_day.gd`: 14 new rule checks (record/cap/save/resume/tamper/out-of-phase/reject/once/reset).
+- New `test_dish_sink.gd`, real injected `InputEventScreenTouch`/`ScreenDrag` through the GUI: completion by drag and by taps, cancel, pause, background, cold resume, rotation, layout and touch-size checks in portrait and landscape, and repeat-completion no-ops.
+- `test_day_scene.gd`: its full two-day route now plays the dish pit with real taps at the wash stop. Uninterrupted and resumed day parity is still checked.
+- `bench_sink.gd`: perf (same method as `audit_day.gd`). `capture_sink.gd`: footage.
+
+CI adds the sink test at 360×800, 390×844 and 844×390, records portrait and landscape dish-pit footage, and on this branch only packages `com.duffpowell.duffquest.fulldaypreview.dishpittest` ("WRR Full Day Dish Pit Test"). It uses a disposable signing key and its own app-data folder, so it installs beside the earlier previews without overwriting them. No production export, release, itch or pages. Not upgrade-compatible.
+
+**Local verification (Nov 30, Godot 4.7.2, this sandbox).**
+- Root: `tools/test.sh` 609 PASS / ALL PASS. `test_full_day` 96 (82 + 14 new). `test_loop` 36. `test_ui` 19. Porch smoke 159.
+- Staged project, headless 844×390: `test_3d` 66, `test_motion` 11, `test_day_scene` 143 (139 + 4 sink), `test_dish_sink` 39.
+- Rendered (xvfb, opengl3) at 360×800, 390×844 and 844×390: `test_day_scene` 322 each, including uninterrupted vs resumed day identical. `test_dish_sink` 64 each. All exit 0.
+- Footage: `docs/renders/full-day-preview/dish-pit/{landscape,portrait}.mp4`, actual engine recording. Video only, because the sandbox audio driver is a dummy. Stills are in the same folder.
+- Perf (llvmpipe software GL, 844×390, 120 warmed frames, sequential runs). The kitchen and apartment are unchanged against `775a5f6`: same draws (57 / 46) and primitives (64,503 / 28,533), and kitchen mean 37.2–37.5 ms vs 38.6–38.7 ms baseline (noise). Standing at the sink adds the small sink geometry: 60 draws, about 36–38 ms. With the dish pit open and animating it's 80 draws, +628 primitives, about 40–42 ms mean and p95 47–51 ms. Small circles are batched into one triangle array per layer (it was 201 draws before batching). Portrait: 30.6 → 34 ms. The extra ~4 ms is mostly software fill of the full-screen panel, so a desktop CPU rasterizer is not an S26 number. Physical S26 frame pacing is still Duff's check.
+- Not claimed: physical device install, touch feel, audio levels on the phone, old-save upgrade.

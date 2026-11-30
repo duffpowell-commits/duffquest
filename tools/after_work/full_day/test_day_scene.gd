@@ -69,7 +69,16 @@ func action(id: String, capture_name := "") -> bool:
 	if capture_name != "": await snap(capture_name)
 	if s.confirm.disabled: await tap(s.cancel); return false
 	await tap(s.confirm)
+	if id == "wash": return await play_sink(capture_name)
 	return s.pending.is_empty()
+## Dish pit: real taps on the accessible button until the sink closes; the wash completes once.
+func play_sink(capture_name: String) -> bool:
+	check("wash opens the dish pit without reward",s.sink_open and s.loop.state.phase == "wash")
+	if capture_name != "": await snap(capture_name+"-sink")
+	var taps := 0
+	while s.sink_open and taps < 40: await tap(s.sink.tap_button); taps += 1
+	check("dish pit completes by %d accessible taps" % taps,not s.sink_open and s.loop.state.phase == "grill" and s.loop.history.count("wash") == 1)
+	return s.pending.is_empty() and not s.sink_open
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
 	for i in 60:
