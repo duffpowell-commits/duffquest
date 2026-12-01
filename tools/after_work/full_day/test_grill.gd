@@ -214,8 +214,11 @@ func run() -> void:
 	await tap(g.tap_button); taps += 1
 	Engine.time_scale = 4.0
 	until = Time.get_ticks_msec() + 15000
-	while s.grill_open and Time.get_ticks_msec() < until: await process_frame
+	while s.loop.history.count("grill") == 0 and Time.get_ticks_msec() < until: await process_frame
 	Engine.time_scale = 1.0
+	check("reward lands at once and ORDER UP stays up a beat",s.loop.state.phase == "fryer" and s.grill_open and g.visible and g.title.text == "ORDER UP")
+	until = Time.get_ticks_msec() + 5000
+	while s.grill_open and Time.get_ticks_msec() < until: await process_frame
 	print("GRILL_TAPS patty2=",taps)
 	check("patty 2 completes by taps alone",taps <= 3 and not s.grill_open)
 	check("finishing completes grill exactly once",not s.grill_open and s.loop.state.phase == "fryer" and s.loop.history.count("grill") == 1)

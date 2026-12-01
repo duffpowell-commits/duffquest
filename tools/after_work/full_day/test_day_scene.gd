@@ -78,7 +78,10 @@ func play_sink(capture_name: String) -> bool:
 	check("wash opens the dish pit without reward",s.sink_open and s.loop.state.phase == "wash")
 	if capture_name != "": await snap(capture_name+"-sink")
 	var taps := 0
-	while s.sink_open and taps < 40: await tap(s.sink.tap_button); taps += 1
+	while s.loop.history.count("wash") == 0 and taps < 40: await tap(s.sink.tap_button); taps += 1
+	# The station stays up a beat after the last plate (RACK FULL), then closes on its own.
+	var until := Time.get_ticks_msec() + 5000
+	while s.sink_open and Time.get_ticks_msec() < until: await phys(1)
 	check("dish pit completes by %d accessible taps" % taps,not s.sink_open and s.loop.state.phase == "grill" and s.loop.history.count("wash") == 1)
 	return s.pending.is_empty() and not s.sink_open
 ## Grill: real taps on the forgiving button (early taps are held for the band); the grill completes once.

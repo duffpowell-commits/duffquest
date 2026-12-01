@@ -227,8 +227,11 @@ func run() -> void:
 	check("early accessible plate is held while it drips",f.queued and f.stage == f.Stage.DRAIN and f.tap_button.text == f.QUEUED_TEXT[2])
 	Engine.time_scale = 4.0
 	until = Time.get_ticks_msec() + 15000
-	while s.fryer_open and Time.get_ticks_msec() < until: await process_frame
+	while s.loop.history.count("fryer") == 0 and Time.get_ticks_msec() < until: await process_frame
 	Engine.time_scale = 1.0
+	check("reward lands at once and FRIES UP stays up a beat",s.loop.state.phase == "salad" and s.fryer_open and f.visible and f.title.text == "FRIES UP")
+	until = Time.get_ticks_msec() + 5000
+	while s.fryer_open and Time.get_ticks_msec() < until: await process_frame
 	print("FRYER_TAPS basket2=",taps)
 	check("basket 2 completes by taps alone",taps <= 3 and not s.fryer_open)
 	check("finishing completes fryer exactly once",not s.fryer_open and s.loop.state.phase == "salad" and s.loop.history.count("fryer") == 1)

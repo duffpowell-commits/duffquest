@@ -36,6 +36,10 @@ var grill_open := false
 ## Fryer minigame replaces only the instant fryer confirmation.
 var fryer: Control
 var fryer_open := false
+## After the last item, a station stays up this long so its done card (RACK FULL / ORDER UP / FRIES UP)
+## shows. The reward is applied and saved at once; only the close waits.
+const STATION_HOLD := 1.0
+var station_closing := ""
 func _ready() -> void:
 	loop = Day.new()
 	if storage_path == Evening.SAVE: storage_path = Day.DAY_SAVE
@@ -270,10 +274,9 @@ func sink_progress(racked: int) -> void:
 	if sink_open and loop.record_wash_progress(racked): checkpoint(); status = sink.hint.text
 func sink_finished() -> void:
 	# The one place the wash reward is applied; phase/choose guards make a repeat a no-op.
-	if not sink_open: return
-	sink_open = false; sink.close()
+	if not sink_open or station_closing != "": return
 	if loop.choose("wash"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
-	refresh()
+	station_closing = "sink"; get_tree().create_timer(STATION_HOLD).timeout.connect(close_station.bind("sink"))
 func sink_cancelled() -> void:
 	if not sink_open: return
 	sink_open = false; checkpoint(); status = "Dishes can wait. They will. (%d of %d racked)" % [loop.wash_racked,Sink.PLATES]
@@ -288,10 +291,9 @@ func grill_progress(done: int) -> void:
 	if grill_open and loop.record_grill_progress(done): checkpoint(); status = grill.hint.text
 func grill_finished() -> void:
 	# The one place the grill reward is applied; phase/choose guards make a repeat a no-op.
-	if not grill_open: return
-	grill_open = false; grill.close()
+	if not grill_open or station_closing != "": return
 	if loop.choose("grill"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
-	refresh()
+	station_closing = "grill"; get_tree().create_timer(STATION_HOLD).timeout.connect(close_station.bind("grill"))
 func grill_cancelled() -> void:
 	if not grill_open: return
 	grill_open = false; checkpoint(); status = "Grill can wait. The ticket can't, but fine. (%d of %d plated)" % [loop.grill_plated,Grill.PATTIES]
@@ -306,15 +308,24 @@ func fryer_progress(done: int) -> void:
 	if fryer_open and loop.record_fryer_progress(done): checkpoint(); status = fryer.hint.text
 func fryer_finished() -> void:
 	# The one place the fryer reward is applied; phase/choose guards make a repeat a no-op.
-	if not fryer_open: return
-	fryer_open = false; fryer.close()
+	if not fryer_open or station_closing != "": return
 	if loop.choose("fryer"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
-	refresh()
+	station_closing = "fryer"; get_tree().create_timer(STATION_HOLD).timeout.connect(close_station.bind("fryer"))
 func fryer_cancelled() -> void:
 	if not fryer_open: return
 	fryer_open = false; checkpoint(); status = "Fries can wait. Nobody's ever said that before. (%d of %d plated)" % [loop.fryer_plated,Fryer.BASKETS]
 	refresh()
+## Closes a finished station after its hold (no-op if it already closed, e.g. reset during the hold).
+func close_station(name: String) -> void:
+	if station_closing != name: return
+	station_closing = ""
+	match name:
+		"sink": if sink_open: sink_open = false; sink.close()
+		"grill": if grill_open: grill_open = false; grill.close()
+		"fryer": if fryer_open: fryer_open = false; fryer.close()
+	refresh()
 func reset_preview() -> void:
+	station_closing = ""
 	if sink_open: sink_open = false; sink.close()
 	if grill_open: grill_open = false; grill.close()
 	if fryer_open: fryer_open = false; fryer.close()

@@ -262,7 +262,11 @@ func tap() -> void:
 func _gui_input(e: InputEvent) -> void:
 	if frozen or completed: accept_event(); return
 	var id := -99; var pressed := false; var moved := false; var p := Vector2.ZERO
-	if e is InputEventScreenTouch: id = e.index; pressed = e.pressed; p = e.position
+	if e is InputEventScreenTouch:
+		id = e.index; pressed = e.pressed; p = e.position
+		# A system-cancelled touch (gesture nav, call) is not a drop: let go of the plate, never rack it.
+		if e.canceled and id == pointer:
+			accept_event(); pointer = -99; last_point = Vector2.INF; holding = false; plate_goal = plate_pos; return
 	elif e is InputEventScreenDrag: id = e.index; moved = true; p = e.position
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION: id = -2; pressed = e.pressed; p = e.position
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION and pointer == -2: id = -2; moved = true; p = e.position

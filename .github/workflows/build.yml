@@ -242,11 +242,12 @@ jobs:
               xvfb-run -a timeout 300 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --script bench_sink.gd 2>&1 | grep -E 'mean=' | sed "s/^/$size /" | tee -a preview-renders/grill/bench.txt
             done
           fi
-          # Fryer minigame: dish pit and grill provably untouched vs the grill-polish candidate, plus fryer footage and perf.
+          # Fryer minigame: grill untouched and dish pit only added to (cancel guard), touch geometry identical vs the grill-polish candidate, plus fryer footage and perf.
           if [[ "$GITHUB_REF" == refs/heads/ccr-c3daa19f-39sgdn || "${GITHUB_HEAD_REF:-}" == ccr-c3daa19f-39sgdn ]]; then
             grill_sha=dfcc670498fad35e8ad054babca4abef369b698c
             git fetch --no-tags --depth=1 origin "$grill_sha"
-            git diff --exit-code "$grill_sha" HEAD -- tools/after_work/full_day/dish_sink.gd tools/after_work/full_day/grill_station.gd
+            # grill_station.gd byte-identical; dish_sink.gd only gains the cancelled-touch guard (geometry dump below must match).
+            git diff --exit-code "$grill_sha" HEAD -- tools/after_work/full_day/grill_station.gd
             grill_src="$(mktemp -d)/source"; git worktree add --detach "$grill_src" "$grill_sha"
             grill_project="$(mktemp -d)/project"
             (cd "$grill_src" && bash tools/after_work/prepare_full_day.sh "$grill_project")

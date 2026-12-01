@@ -185,7 +185,22 @@ func run() -> void:
 		await layout_checks("rotated"); await snap("sink-06-rotated")
 		root.size = old; DisplayServer.window_set_size(old); await frames(8)
 	var clock_before: int = s.loop.state.day_clock
-	await scrub_by_drag(); await rinse_and_rack_by_drag(); await frames(2)
+	await scrub_by_drag()
+	await carry(Vector2(k.stream_x,k.plate_pos.y))
+	var rinse_until := Time.get_ticks_msec() + 6000
+	while k.step == k.Step.RINSE and Time.get_ticks_msec() < rinse_until: await process_frame
+	check("plate 3 rinsed and ready to rack",k.step == k.Step.RACK and k.racked == 2)
+	# A system-cancelled touch (gesture nav, incoming call) over the rack is not a drop.
+	var cp: Vector2 = k.plate_pos
+	touch(cp,true); await process_frame
+	for i in 6: await drag_to(cp.lerp(k.rack.get_center(),float(i+1)/6))
+	check("plate picked up before the cancel",k.holding and k.pointer == 2)
+	var ce := InputEventScreenTouch.new(); ce.index = 2; ce.pressed = false; ce.canceled = true; ce.position = to_screen(k.rack.get_center()); Input.parse_input_event(ce); Input.flush_buffered_events(); await frames(2)
+	check("cancelled touch over the rack doesn't rack the plate",k.racked == 2 and k.step == k.Step.RACK and k.pointer == -99 and not k.holding and s.sink_open and s.loop.history.count("wash") == 0)
+	await carry(k.rack.get_center()); await frames(2)
+	check("reward lands at once and RACK FULL stays up a beat",s.loop.history.count("wash") == 1 and s.loop.state.phase == "grill" and s.sink_open and k.visible and k.title.text == "RACK FULL")
+	var hold_until := Time.get_ticks_msec() + 5000
+	while s.sink_open and Time.get_ticks_msec() < hold_until: await process_frame
 	check("finishing completes wash exactly once",not s.sink_open and s.loop.state.phase == "grill" and s.loop.history.count("wash") == 1)
 	check("wash reward unchanged",s.loop.state.day_clock == clock_before + 45 and s.loop.state.stations.size() == 2 and s.loop.state.cash == before.cash and s.loop.state.energy == before.energy and s.loop.state.relationship == before.relationship)
 	var after: Dictionary = s.loop.state.duplicate(true)
