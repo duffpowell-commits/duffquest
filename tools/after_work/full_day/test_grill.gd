@@ -217,6 +217,16 @@ func run() -> void:
 	while s.loop.history.count("grill") == 0 and Time.get_ticks_msec() < until: await process_frame
 	Engine.time_scale = 1.0
 	check("reward lands at once and ORDER UP stays up a beat",s.loop.state.phase == "fryer" and s.grill_open and g.visible and g.title.text == "ORDER UP")
+	# App backgrounded during the hold (Android focus loss, not the pause button): the reward is already
+	# saved, the hold freezes, and ORDER UP is back after resume.
+	s.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	var bg_until := Time.get_ticks_msec() + 1600
+	while Time.get_ticks_msec() < bg_until: await physics_frame
+	var saved = JSON.parse_string(FileAccess.get_file_as_string("user://full_day_preview_test.json"))
+	check("background during the hold freezes it and the reward is saved",s.paused_preview and s.grill_open and s.station_closing == "grill" and saved is Dictionary and saved.history.has("grill"))
+	s.notification(Node.NOTIFICATION_APPLICATION_RESUMED); await frames(3)
+	await tap(s.pause_resume); await frames(3)
+	check("back from background shows ORDER UP again",not s.paused_preview and s.grill_open and g.visible and g.title.text == "ORDER UP")
 	until = Time.get_ticks_msec() + 5000
 	while s.grill_open and Time.get_ticks_msec() < until: await process_frame
 	print("GRILL_TAPS patty2=",taps)
