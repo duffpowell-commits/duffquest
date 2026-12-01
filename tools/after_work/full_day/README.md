@@ -236,3 +236,31 @@ CI runs `test_fryer.gd` headless and rendered on every branch that stages the pr
   - **Foreground without a tap:** the OS bringing the app back during the ORDER UP hold keeps the game paused and the hold frozen until Resume.
   - **Browser ZIP (artifact only):** CI job `full-day-fryer-web` exports the same staged preview with `web_preview_preset.cfg` (stock non-threaded web template, Compatibility) and uploads `wrr-full-day-preview-web-<sha>`: the zip, `source-commit.txt`, `HOW-TO-PLAY.txt`, `SHA256SUMS`. No Pages, itch, release, production export or signing. Local check: the export boots in headless Chromium at 390×844 with touch and 0 console errors.
   - **Grade:** proposal only, posted on #245 for Duff. Nothing changed.
+
+## Prep minigame: FIFO stock rotation (Dec 1)
+
+Same branch and PR as the fryer (#245, `ccr-c3daa19f-39sgdn`). This session can only push this branch, so the instant stations land here one increment at a time. Duff's order (relayed via Vig's board, Dec 1): prep, then salad, then the pass. Only the prep station is new. The other stations, the route, pay and saves are untouched.
+
+**What it is.** Confirming Cold prep opens a short station instead of finishing instantly: two shelves of three dated deli tubs. Line each shelf up oldest-first, with the oldest at the USE FIRST end on the left, the way a real walk-in works.
+- Each tub has a tape label (item) and a day dot: SAT green, SUN amber, MON red. The day and date are written on the dot, so colour is never the only cue.
+- **Drag** a tub onto another slot to swap them. **Tap** one tub (it pulses gold), then another, to swap them. Tap the same tub again to un-pick it. Touch targets are the fixed slots, and a grabbed tub follows the finger from its slot even while it's still gliding after a swap.
+- A green tick shows under each tub that's in its right place. When the whole shelf is right: a chime, "+1 ROTATED", 0.7 s with green outlines, then the next shelf slides in.
+- **Tap-only alternative:** the big button fixes the leftmost misplaced tub, one swap per tap. There's no timing and nothing can be missed (at most 2 taps a shelf). E/Space does the same. Large text and high contrast reach it.
+- No misses. Every swap is legal and the shelf just isn't done until it's in order. `swaps` is counted for the grade proposal only.
+- Procedural only: brushed-steel walk-in wall, wire shelf, translucent tubs with food flecks, tape labels. Sounds: a plastic-scrape slide, a tick when a tub lands in place, a two-note chime. No assets, nothing paid.
+- Pace: `capture_prep.gd` (shelf 1 by one drag and one tap-swap, shelf 2 by the button) prints `PREP_PACED_SECONDS` 7.4 landscape and 6.6 portrait.
+
+**Rules (same as the other stations).** The existing `prep` action is the only reward (+60 min, the `quiz` record), applied once on the last shelf via the unchanged `Day.choose("prep")`, then the 1 s pause-aware hold shows FIFO DONE. Interim progress is whole shelves (`prep_done`), capped at 1 of 2 and saved only in the `prep` phase, with the same clamp/tamper/reject rules. Step away keeps the shelf for the session. A cold restart keeps finished shelves and redoes the current one. Pause, background and rotation are handled as in the other stations.
+
+**Tests.**
+- `test_full_day.gd` +13 prep rule checks (136 total).
+- New `test_prep.gd`: real injected touches covering a drag back onto its own slot, drag-swap, a cancelled touch, tap-to-swap, the lined-up beat ignoring taps, shelf progress saved, joystick ignored, the button fix, Step away, reopen, pause, background, cold resume, rotation, a long frame, layout and touch sizes, once-only completion and the reward.
+- `test_day_scene.gd` plays prep by taps on the full route.
+- **Seen failing:** finishing on shelf 1 gave 18 FAIL. Dropping the cancelled-touch guard gave 2 FAIL, which also exposed and fixed the grab-while-gliding bug.
+
+**Local (Godot 4.7.2):**
+- Rendered: `test_prep` 67 at 360×800, 390×844 and 844×390. `test_day_scene` 337 at 390×844.
+- Headless: `test_prep` 42, `test_day_scene` 155, `test_fryer` 57, `test_grill` 55, `test_dish_sink` 45, `test_3d` 66, `test_motion` 11.
+- Stills and footage: `docs/renders/full-day-preview/prep/`.
+
+CI runs `test_prep.gd` headless and rendered at all three sizes, records prep footage both orientations and adds `bench_prep` to the fryer branch's bench. The isolated fryer test APK and the browser ZIP on this branch now include prep.

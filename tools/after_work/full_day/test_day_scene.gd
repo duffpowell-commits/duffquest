@@ -72,6 +72,7 @@ func action(id: String, capture_name := "") -> bool:
 	if id == "wash": return await play_sink(capture_name)
 	if id == "grill": return await play_grill(capture_name)
 	if id == "fryer": return await play_fryer(capture_name)
+	if id == "prep": return await play_prep(capture_name)
 	return s.pending.is_empty()
 ## Dish pit: real taps on the accessible button until the sink closes; the wash completes once.
 func play_sink(capture_name: String) -> bool:
@@ -96,6 +97,18 @@ func play_grill(capture_name: String) -> bool:
 		n += 1
 	check("grill completes by %d accessible taps" % taps,not s.grill_open and s.loop.state.phase == "fryer" and s.loop.history.count("grill") == 1)
 	return s.pending.is_empty() and not s.grill_open
+## Prep: real taps on the forgiving button (one fix per tap); prep completes once, then the card closes.
+func play_prep(capture_name: String) -> bool:
+	check("prep opens the prep station without reward",s.prep_open and s.loop.state.phase == "prep")
+	if capture_name != "": await snap(capture_name+"-station")
+	var taps := 0; var until := Time.get_ticks_msec() + 60000
+	while s.loop.history.count("prep") == 0 and Time.get_ticks_msec() < until:
+		if not s.prep.tap_button.disabled and taps < 20: await tap(s.prep.tap_button); taps += 1
+		else: await phys(1)
+	var close_until := Time.get_ticks_msec() + 5000
+	while s.prep_open and Time.get_ticks_msec() < close_until: await phys(1)
+	check("prep completes by %d accessible taps" % taps,not s.prep_open and s.loop.state.phase == "wash" and s.loop.history.count("prep") == 1)
+	return s.pending.is_empty() and not s.prep_open
 ## Fryer: real taps on the forgiving button (early lift/plate taps are held); the fryer completes once.
 func play_fryer(capture_name: String) -> bool:
 	check("fryer opens the fryer station without reward",s.fryer_open and s.loop.state.phase == "fryer")

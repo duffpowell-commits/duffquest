@@ -84,7 +84,7 @@ jobs:
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-model.log
             grep -q "^PASS " preview-model.log
           done
-          for f in test_3d.gd test_day_scene.gd test_motion.gd test_dish_sink.gd test_grill.gd test_fryer.gd; do
+          for f in test_3d.gd test_day_scene.gd test_motion.gd test_dish_sink.gd test_grill.gd test_fryer.gd test_prep.gd; do
             timeout 600 godot --headless --path "$preview" --resolution 844x390 --script "$f" 2>&1 | tee preview-touch.log
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-touch.log
             grep -q "^PASS " preview-touch.log
@@ -106,6 +106,10 @@ jobs:
             xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_fryer.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-fryer-$size.log"
             if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-fryer-$size.log"; then exit 1; fi
             grep -Fq "PASS finishing completes fryer exactly once" "preview-fryer-$size.log"
+            # Prep (FIFO stock rotation): drag-swap, tap-to-swap, cancelled touch, button path, pause, background, cold resume, rotation, layout.
+            xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_prep.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-prep-$size.log"
+            if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-prep-$size.log"; then exit 1; fi
+            grep -Fq "PASS finishing completes prep exactly once" "preview-prep-$size.log"
           done
           # Dish-pit gameplay footage at a human pace, both orientations. The movie writer records the
           # project window size, so a throwaway copy of project.godot sets it per orientation.
@@ -278,9 +282,15 @@ jobs:
               if grep -E "SCRIPT ERROR|Parse Error" "preview-fryer-footage-$name.log"; then exit 1; fi
               grep -Eq "FRYER_PACED_SECONDS .* phase=salad fryers=1" "preview-fryer-footage-$name.log"
               if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/fryer/$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/fryer/$name.mp4" && rm "preview-renders/fryer/$name.avi"; fi
+              sed "s/^window\/size\/window_width_override=.*/window\/size\/window_width_override=$w/;s/^window\/size\/window_height_override=.*/window\/size\/window_height_override=$h/" "$RUNNER_TEMP/project.godot.orig" > "$preview/project.godot"
+              xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 30 --write-movie "$PWD/preview-renders/fryer/prep-$name.avi" --script capture_prep.gd -- "$name" 2>&1 | tee "preview-prep-footage-$name.log"
+              cp "$RUNNER_TEMP/project.godot.orig" "$preview/project.godot"
+              if grep -E "SCRIPT ERROR|Parse Error" "preview-prep-footage-$name.log"; then exit 1; fi
+              grep -Eq "PREP_PACED_SECONDS .* phase=wash preps=1" "preview-prep-footage-$name.log"
+              if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/fryer/prep-$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/fryer/prep-$name.mp4" && rm "preview-renders/fryer/prep-$name.avi"; fi
             done
             for size in 390x844 844x390; do
-              for b in bench_fryer bench_grill bench_sink; do
+              for b in bench_prep bench_fryer bench_grill bench_sink; do
                 xvfb-run -a timeout 300 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --script $b.gd 2>&1 | grep -E 'mean=' | sed "s/^/$size /" | tee -a preview-renders/fryer/bench.txt
               done
             done
