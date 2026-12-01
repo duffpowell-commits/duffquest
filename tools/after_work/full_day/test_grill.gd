@@ -223,7 +223,7 @@ func run() -> void:
 	var after: Dictionary = s.loop.state.duplicate(true)
 	s.grill_finished(); g.finished.emit(); g.tap(); s.open_grill(); await frames(2)
 	check("repeat completion is a no-op",s.loop.state == after and not s.grill_open and not s.loop.choose("grill"))
-	check("fryer is next and instant",s.active_spots().has("fryer") and s.loop.reason("fryer") == "")
+	check("fryer is next",s.active_spots().has("fryer") and s.loop.reason("fryer") == "")
 	s.queue_free(); await frames(2); await new_scene()
 	check("resume after completion keeps it done",s.loop.state == after and s.loop.grill_plated == 0)
 	s.reset_preview(); quit(1 if fails else 0)

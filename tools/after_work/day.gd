@@ -21,6 +21,9 @@ var wash_racked := 0
 ## Grill minigame: patties plated before the single grill reward. Never the reward itself.
 const GRILL_PATTIES := 2
 var grill_plated := 0
+## Fryer minigame: baskets plated before the single fryer reward. Never the reward itself.
+const FRYER_BASKETS := 2
+var fryer_plated := 0
 const STATION_BATCHES := {"prep":["quiz"],"wash":["prep"],"grill":["temp"],"fryer":["pickles","fryer"],"salad":["salad"],"pass":["sandwich","garnish"]}
 func opening() -> Dictionary:
 	var result := super.opening()
@@ -55,6 +58,7 @@ func choose(id: String) -> bool:
 	state.last = a.quip; history.append(id)
 	if id == "wash": wash_racked = 0
 	if id == "grill": grill_plated = 0
+	if id == "fryer": fryer_plated = 0
 	return true
 ## Interim sink progress. Capped below the plate count: only choose("wash") completes the task.
 func record_wash_progress(racked: int) -> bool:
@@ -65,6 +69,11 @@ func record_wash_progress(racked: int) -> bool:
 func record_grill_progress(done: int) -> bool:
 	if state.finished or state.phase != "grill": return false
 	grill_plated = clampi(done,0,GRILL_PATTIES-1)
+	return true
+## Interim fryer progress. Capped below the basket count: only choose("fryer") completes the task.
+func record_fryer_progress(done: int) -> bool:
+	if state.finished or state.phase != "fryer": return false
+	fryer_plated = clampi(done,0,FRYER_BASKETS-1)
 	return true
 func elapse(minutes: int) -> int:
 	# Daytime is scheduled by completed shift actions; the original continuous clock is evening-only.
@@ -80,19 +89,23 @@ func save(path: String = SAVE, position = null, fraction := 0.0) -> bool:
 	if position is Vector3: payload["position"] = [position.x, position.y, position.z]
 	if state.phase == "wash" and wash_racked > 0: payload["wash_racked"] = wash_racked
 	if state.phase == "grill" and grill_plated > 0: payload["grill_plated"] = grill_plated
+	if state.phase == "fryer" and fryer_plated > 0: payload["fryer_plated"] = fryer_plated
 	return SaveGame.write(payload, path)
 func resume(path: String = SAVE) -> bool:
-	var prior := wash_racked; var prior_grill := grill_plated
-	# A rejected save restores the live run, including its interim sink and grill progress.
-	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; return false
-	wash_racked = 0; grill_plated = 0
+	var prior := wash_racked; var prior_grill := grill_plated; var prior_fryer := fryer_plated
+	# A rejected save restores the live run, including its interim sink, grill and fryer progress.
+	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; return false
+	wash_racked = 0; grill_plated = 0; fryer_plated = 0
 	if state.phase == "wash":
 		var racked = SaveGame.read(path).get("wash_racked", 0)
 		if (racked is int or racked is float) and is_finite(float(racked)): wash_racked = clampi(int(racked),0,WASH_PLATES-1)
 	if state.phase == "grill":
 		var done = SaveGame.read(path).get("grill_plated", 0)
 		if (done is int or done is float) and is_finite(float(done)): grill_plated = clampi(int(done),0,GRILL_PATTIES-1)
+	if state.phase == "fryer":
+		var up = SaveGame.read(path).get("fryer_plated", 0)
+		if (up is int or up is float) and is_finite(float(up)): fryer_plated = clampi(int(up),0,FRYER_BASKETS-1)
 	return true
 func reset(path: String = SAVE) -> void:
 	super.reset(path)
-	if _safe(path): wash_racked = 0; grill_plated = 0
+	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0

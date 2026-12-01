@@ -71,6 +71,7 @@ func action(id: String, capture_name := "") -> bool:
 	await tap(s.confirm)
 	if id == "wash": return await play_sink(capture_name)
 	if id == "grill": return await play_grill(capture_name)
+	if id == "fryer": return await play_fryer(capture_name)
 	return s.pending.is_empty()
 ## Dish pit: real taps on the accessible button until the sink closes; the wash completes once.
 func play_sink(capture_name: String) -> bool:
@@ -92,6 +93,17 @@ func play_grill(capture_name: String) -> bool:
 		n += 1
 	check("grill completes by %d accessible taps" % taps,not s.grill_open and s.loop.state.phase == "fryer" and s.loop.history.count("grill") == 1)
 	return s.pending.is_empty() and not s.grill_open
+## Fryer: real taps on the forgiving button (early lift/plate taps are held); the fryer completes once.
+func play_fryer(capture_name: String) -> bool:
+	check("fryer opens the fryer station without reward",s.fryer_open and s.loop.state.phase == "fryer")
+	if capture_name != "": await snap(capture_name+"-station")
+	var taps := 0; var n := 0; var until := Time.get_ticks_msec() + 90000
+	while s.fryer_open and (n < 2700 or Time.get_ticks_msec() < until):
+		if not s.fryer.queued and not s.fryer.tap_button.disabled and taps < 12: await tap(s.fryer.tap_button); taps += 1
+		else: await phys(1)
+		n += 1
+	check("fryer completes by %d accessible taps" % taps,not s.fryer_open and s.loop.state.phase == "salad" and s.loop.history.count("fryer") == 1)
+	return s.pending.is_empty() and not s.fryer_open
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
 	for i in 60:
