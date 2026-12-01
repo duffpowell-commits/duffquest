@@ -59,8 +59,7 @@ func open_at_sink() -> void:
 	s.player.position = s.DAY_SPOTS.wash[1]; await physics_frame; await physics_frame
 	s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
 	check("sink prompt visible",s.prompt.visible and s.prompt.text == "Use Dish sink")
-	await tap(s.prompt); check("wash card opens",s.pending == "wash" and s.card.visible)
-	await tap(s.confirm); await frames(3)
+	await tap(s.prompt); check("one tap on Use opens the dish pit",s.sink_open and s.pending.is_empty() and not s.card.visible); await frames(3)
 	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
@@ -167,10 +166,8 @@ func run() -> void:
 	check("foreground stays paused",s.paused_preview and s.loop.state == before)
 	var pos: Vector3 = s.player.position
 	s.queue_free(); await frames(2); await new_scene()
-	check("cold resume: wash still pending, one plate racked",s.loop.state == before and s.loop.wash_racked == 1 and not s.sink_open and s.player.position.distance_to(pos) < .12)
-	s.player.position = s.DAY_SPOTS.wash[1]; await physics_frame; s.nearest = s.nearest_spot(); s.open_prompt(); await frames(2)
-	check("resume card says keep washing",s.confirm.text == "Keep washing" and s.card_body.text.contains("1 racked")); s.close_prompt(); await frames(2)
-	await open_at_sink()
+	check("cold resume reopens the dish pit where it left off: wash still pending, one plate racked",s.loop.state == before and s.loop.wash_racked == 1 and s.sink_open and s.player.position.distance_to(pos) < .12)
+	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
 	check("resume card offers to keep washing",s.sink_open and s.sink.racked == 1 and s.sink.clean_fraction() < .001 and s.sink.step == s.sink.Step.SCRUB)
 	k = s.sink
 	# Plate 2: tap alternative only.

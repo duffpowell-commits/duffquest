@@ -44,8 +44,7 @@ func open_at_salad() -> void:
 	s.player.position = s.DAY_SPOTS.salad[1]; await physics_frame; await physics_frame
 	s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
 	check("salad prompt visible",s.prompt.visible and s.prompt.text == "Use Cold orders")
-	await tap(s.prompt); check("salad card opens",s.pending == "salad" and s.card.visible)
-	await tap(s.confirm); await frames(3)
+	await tap(s.prompt); check("one tap on Use opens the salad station",s.salad_open and s.pending.is_empty() and not s.card.visible); await frames(3)
 	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
@@ -146,11 +145,14 @@ func run() -> void:
 	check("background pauses and checkpoints salad",s.paused_preview and not k.visible and k.frozen and saved_done() == 1)
 	s.notification(Node.NOTIFICATION_APPLICATION_RESUMED); await frames(3)
 	check("foreground stays paused",s.paused_preview and s.loop.state == before)
+	var m_before: int = s.salad.misses
+	s.salad.misses = m_before + 3; await physics_frame; await physics_frame # mistakes are saved the moment they happen
 	s.queue_free(); await frames(2); await new_scene()
-	check("cold resume: salad still pending, one bowl up",s.loop.state == before and s.loop.salad_done == 1 and not s.salad_open)
-	s.player.position = s.DAY_SPOTS.salad[1]; await physics_frame; s.nearest = s.nearest_spot(); s.open_prompt(); await frames(2)
-	check("resume card says keep building",s.confirm.text == "Keep building" and s.card_body.text.contains("1 up")); s.close_prompt(); await frames(2)
-	await open_at_salad()
+	check("cold resume reopens the salad station where it left off: salad still pending, one bowl up",s.loop.state == before and s.loop.salad_done == 1 and s.salad_open)
+	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
+	check("a cold reload keeps the salad station slips",s.salad.misses == m_before + 3)
+	check("the reopened station says what was kept",s.salad.hint.text.begins_with("Picked up where you left off:") and "so far" in s.salad.hint.text)
+	s.salad.misses = m_before; await physics_frame; await physics_frame
 	k = s.salad
 	check("cold resume starts bowl 2 fresh",s.salad_open and k.bowl == 1 and k.added.is_empty())
 	if rendered():

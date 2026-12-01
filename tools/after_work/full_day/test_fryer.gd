@@ -54,8 +54,7 @@ func open_at_fryer() -> void:
 	s.player.position = s.DAY_SPOTS.fryer[1]; await physics_frame; await physics_frame
 	s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
 	check("fryer prompt visible",s.prompt.visible and s.prompt.text == "Use Fryer")
-	await tap(s.prompt); check("fryer card opens",s.pending == "fryer" and s.card.visible)
-	await tap(s.confirm); await frames(3)
+	await tap(s.prompt); check("one tap on Use opens the fryer",s.fryer_open and s.pending.is_empty() and not s.card.visible); await frames(3)
 	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
@@ -188,11 +187,14 @@ func run() -> void:
 	s.notification(Node.NOTIFICATION_APPLICATION_RESUMED); await frames(3)
 	check("foreground stays paused",s.paused_preview and s.loop.state == before)
 	var pos: Vector3 = s.player.position
+	var m_before: int = s.fryer.misses; var b_before: int = s.fryer.burns
+	s.fryer.misses = m_before + 3; s.fryer.burns = b_before + 1; await physics_frame; await physics_frame # mistakes are saved the moment they happen
 	s.queue_free(); await frames(2); await new_scene()
-	check("cold resume: fryer still pending, one basket plated",s.loop.state == before and s.loop.fryer_plated == 1 and not s.fryer_open and s.player.position.distance_to(pos) < .12)
-	s.player.position = s.DAY_SPOTS.fryer[1]; await physics_frame; s.nearest = s.nearest_spot(); s.open_prompt(); await frames(2)
-	check("resume card says keep frying",s.confirm.text == "Keep frying" and s.card_body.text.contains("1 plated")); s.close_prompt(); await frames(2)
-	await open_at_fryer()
+	check("cold resume reopens the fryer where it left off: fryer still pending, one basket plated",s.loop.state == before and s.loop.fryer_plated == 1 and s.fryer_open and s.player.position.distance_to(pos) < .12)
+	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
+	check("a cold reload keeps the fryer slips and burns",s.fryer.misses == m_before + 3 and s.fryer.burns == b_before + 1)
+	check("the reopened station says what was kept",s.fryer.hint.text.begins_with("Picked up where you left off:") and "so far" in s.fryer.hint.text)
+	s.fryer.misses = m_before; s.fryer.burns = b_before; await physics_frame; await physics_frame
 	f = s.fryer
 	check("cold resume starts a fresh basket on the rack",s.fryer_open and f.plated == 1 and f.stage == f.Stage.RACK and f.cook == 0.0)
 	# A system-cancelled touch (gesture nav, incoming call) over the oil is not a drop.

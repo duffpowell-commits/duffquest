@@ -255,5 +255,20 @@ func run():
 	var tm = D.new(); check("tampered marks are ignored",tm.resume(D.TEST_DAY_SAVE) and tm.station_marks == {"misses":0,"burns":0})
 	mraw["marks"] = {"misses": 9999, "burns": 3}; D.SaveGame.write(mraw, D.TEST_DAY_SAVE)
 	var tc = D.new(); check("huge marks are clamped",tc.resume(D.TEST_DAY_SAVE) and tc.station_marks == {"misses":99,"burns":3})
-	mk.reset(D.TEST_DAY_SAVE); check("reset clears marks",mk.station_marks == {"misses":0,"burns":0})
+	# Reset is only meaningful with marks to clear (QA: the old check ran on zero marks).
+	var rs = D.new()
+	for id in ["ready","travel","prep"]: rs.choose(id)
+	rs.record_station_marks("wash",3,0); rs.open_station = "wash"
+	check("reset has marks to clear",rs.station_marks.misses == 3)
+	rs.reset(D.TEST_DAY_SAVE); check("reset clears marks",rs.station_marks == {"misses":0,"burns":0} and rs.open_station == "")
+	# The open station is saved with the day, phase-gated, and cleared when the phase moves on.
+	var os = D.new()
+	for id in ["ready","travel","prep"]: os.choose(id)
+	os.open_station = "wash"; os.save(D.TEST_DAY_SAVE); var orr = D.new()
+	check("a reload knows which station was open",orr.resume(D.TEST_DAY_SAVE) and orr.open_station == "wash")
+	os.open_station = "grill"; os.save(D.TEST_DAY_SAVE); var og = D.new()
+	check("a station from another phase is never saved as open",og.resume(D.TEST_DAY_SAVE) and og.open_station == "")
+	var ojunk: Dictionary = D.SaveGame.read(D.TEST_DAY_SAVE); ojunk["open"] = 42; D.SaveGame.write(ojunk, D.TEST_DAY_SAVE)
+	var oj = D.new(); check("a junk open station is ignored",oj.resume(D.TEST_DAY_SAVE) and oj.open_station == "")
+	os.open_station = "wash"; os.choose("wash"); check("finishing the station clears it",os.open_station == "")
 	quit(1 if failures else 0)

@@ -44,8 +44,7 @@ func open_at_pass() -> void:
 	s.player.position = s.DAY_SPOTS.pass[1]; await physics_frame; await physics_frame
 	s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
 	check("pass prompt visible",s.prompt.visible and s.prompt.text == "Use Pass")
-	await tap(s.prompt); check("pass card opens",s.pending == "pass" and s.card.visible)
-	await tap(s.confirm); await frames(3)
+	await tap(s.prompt); check("one tap on Use opens the pass",s.pass_open and s.pending.is_empty() and not s.card.visible); await frames(3)
 	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
@@ -147,11 +146,14 @@ func run() -> void:
 	check("background pauses and checkpoints the pass",s.paused_preview and not k.visible and k.frozen and saved_done() == 1)
 	s.notification(Node.NOTIFICATION_APPLICATION_RESUMED); await frames(3)
 	check("foreground stays paused",s.paused_preview and s.loop.state == before)
+	var m_before: int = s.pass_ui.misses
+	s.pass_ui.misses = m_before + 3; await physics_frame; await physics_frame # mistakes are saved the moment they happen
 	s.queue_free(); await frames(2); await new_scene()
-	check("cold resume: pass still pending, one ticket sent",s.loop.state == before and s.loop.pass_done == 1 and not s.pass_open)
-	s.player.position = s.DAY_SPOTS.pass[1]; await physics_frame; s.nearest = s.nearest_spot(); s.open_prompt(); await frames(2)
-	check("resume card says keep sending",s.confirm.text == "Keep sending" and s.card_body.text.contains("1 sent")); s.close_prompt(); await frames(2)
-	await open_at_pass()
+	check("cold resume reopens the pass where it left off: pass still pending, one ticket sent",s.loop.state == before and s.loop.pass_done == 1 and s.pass_open)
+	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
+	check("a cold reload keeps the pass slips",s.pass_ui.misses == m_before + 3)
+	check("the reopened station says what was kept",s.pass_ui.hint.text.begins_with("Picked up where you left off:") and "so far" in s.pass_ui.hint.text)
+	s.pass_ui.misses = m_before; await physics_frame; await physics_frame
 	k = s.pass_ui
 	check("cold resume starts ticket 2 fresh",s.pass_open and k.bowl == 1 and k.added.is_empty())
 	if rendered():
@@ -190,7 +192,7 @@ func run() -> void:
 	check("jumped day resumes at the pass",s.loop.state.phase == "pass" and s.loop.history.size() == 7)
 	# The opening tap is shielded: a tap on an item right as the station opens is never a miss or an add.
 	s.player.position = s.DAY_SPOTS.pass[1]; await physics_frame; s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
-	await tap(s.prompt); await tap(s.confirm)
+	await tap(s.prompt)
 	k = s.pass_ui
 	check("station input is shielded right after it opens",s.pass_open and s.station_shield > 0.0 and s.shield.visible)
 	var m0: int = k.misses
