@@ -1,7 +1,9 @@
 extends RefCounted
 ## WRR art lane: kitchen and restaurant-front surfaces and light, applied to the staged kitchen (pinned 24499b58 builder) right after
-## it builds. Draw-only: retunes existing materials and lights in place. No meshes, transforms, colliders or
-## new lights are added, so geometry, collisions and the draw count stay the same.
+## it builds. Retunes existing materials and lights in place, then adds appliance detail meshes (lead-approved Dec 1):
+## seams, gaskets, handles, vents, knobs, kick plates and trim on the fridge and station fronts, built with the
+## builder's own box/cylinder helpers and batched into one mesh per existing material (+3 draws). No colliders,
+## lights, station transforms or existing meshes change.
 ## Staged by prepare_full_day.sh, which adds one call after lighting() in the disposable kitchen copy.
 
 const TILE_CREAM := Color("#c9ab83")
@@ -31,6 +33,7 @@ static func apply(kitchen: Node3D) -> void:
 	if wood: wood_grain(wood)
 	var ivory: StandardMaterial3D = kitchen.get("ivory")
 	if ivory: ivory.metallic_specular = .6 # glazed tile and plates catch the lamps
+	appliance_detail(kitchen)
 	# Heat-lamp warmth: same three lamps, a little stronger and longer, so the line pools warm against the cool fill.
 	for l in kitchen.find_children("*", "OmniLight3D", true, false):
 		var lamp := l as OmniLight3D
@@ -133,7 +136,7 @@ static func floor_images(seed_value: int) -> Dictionary:
 					rough.set_pixel(px.x, px.y, _grey(rough.get_pixel(px.x, px.y).r * (.7 + .3 * d)))
 	return {"albedo": img, "rough": rough}
 
-## Back-of-house plaster: cooler, with a grease line at counter height and soft water stains.
+## Back-of-house plaster: a cooler tone with soft cloudy water stains and fine grit.
 static func plaster(m: StandardMaterial3D) -> void:
 	m.albedo_color = Color("#7a6f68")
 	m.albedo_texture = textures("plaster").albedo
@@ -195,3 +198,52 @@ static func wood_images() -> Dictionary:
 			var v := .82 + ring * .14 + noise.get_noise_2d(x, y * 4.0) * .05 + rng.randf_range(-.015, .015)
 			img.set_pixel(x, y, _grey(clampf(v, 0.0, 1.0)))
 	return {"albedo": img}
+
+## Appliance detail: surface-mounted parts only (nothing moves, nothing collides), batched per material.
+static func appliance_detail(kitchen: Node3D) -> void:
+	var steel: StandardMaterial3D = kitchen.get("steel"); var dark: StandardMaterial3D = kitchen.get("dark"); var red: StandardMaterial3D = kitchen.get("red")
+	if steel == null or dark == null or red == null or not kitchen.has_method("box") or not kitchen.has_method("batch_static"): return
+	var g := Node3D.new(); g.name = "ArtApplianceDetail"; kitchen.add_child(g)
+	# Walk-in style cooler on the rear wall (centre 4.78, 1.07, -2.93; 1.14 x 2.14 x 1.02, front face z -2.42).
+	var fz := -2.405; var fx := 4.78
+	for door in [[.08, 1.0], [1.08, 2.08]]: # gasket outline per door
+		var y0: float = door[0]; var y1: float = door[1]
+		kitchen.box(g, Vector3(fx, y0 + .01, fz), Vector3(1.06, .014, .012), dark)
+		kitchen.box(g, Vector3(fx, y1 - .01, fz), Vector3(1.06, .014, .012), dark)
+		for dx in [-.525, .525]: kitchen.box(g, Vector3(fx + dx, (y0 + y1) * .5, fz), Vector3(.014, y1 - y0, .012), dark)
+	for y in [.78, 1.55]: # chrome bar pulls on stand-offs, in front of the old dark grips
+		kitchen.cylinder(g, Vector3(4.33, y, -2.32), .017, .42, steel)
+		for dy in [-.18, .18]: kitchen.box(g, Vector3(4.33, y + dy, -2.36), Vector3(.03, .03, .08), steel)
+	kitchen.box(g, Vector3(fx, 2.115, fz), Vector3(1.08, .05, .014), dark) # top vent grille
+	for i in 9: kitchen.box(g, Vector3(fx - .44 + i * .11, 2.115, fz + .006), Vector3(.05, .03, .01), steel)
+	kitchen.box(g, Vector3(5.12, 1.9, fz), Vector3(.16, .08, .014), dark) # temperature readout
+	kitchen.box(g, Vector3(5.16, 1.9, fz + .006), Vector3(.035, .025, .008), red)
+	kitchen.box(g, Vector3(fx, .05, fz), Vector3(1.08, .08, .014), dark) # kick plate with louvres
+	for i in 3: kitchen.box(g, Vector3(fx, .025 + i * .022, fz + .008), Vector3(1.0, .006, .008), steel)
+	# Line stations: centre x, centre z, cabinet width. Front face at z + .46.
+	for st in [["grill", -4.35, -2.55, 1.65], ["fryer", -2.55, -2.55, 1.65], ["saute", -.7, -2.55, 1.8], ["cold", 1.8, -1.94, 2.4]]:
+		var kind: String = st[0]; var x: float = st[1]; var z: float = st[2] + .465; var w: float = st[3]
+		for dx in [-w * .5 + .015, w * .5 - .015]: kitchen.box(g, Vector3(x + dx, .55, z + .006), Vector3(.03, .84, .02), steel) # corner trim
+		kitchen.box(g, Vector3(x, .135, z - .07), Vector3(w - .16, .1, .012), dark) # louvred kick front
+		for i in 3: kitchen.box(g, Vector3(x, .1 + i * .03, z - .062), Vector3(w - .22, .008, .008), steel)
+		for dx in [-w * .5 + .06, w * .5 - .06]: # rivets along the top lip
+			for dy in [0.0]: kitchen.box(g, Vector3(x + dx, .965, z + .045), Vector3(.018, .018, .01), dark)
+		match kind:
+			"grill", "fryer":
+				kitchen.box(g, Vector3(x, .885, z + .01), Vector3(w - .14, .1, .014), dark) # control panel strip
+				var n := 4 if kind == "grill" else 2
+				for i in n:
+					var kx := x - (w - .4) * .5 + i * (w - .4) / maxf(1.0, n - 1)
+					var knob = kitchen.cylinder(g, Vector3(kx, .885, z + .035), .036, .035, steel); knob.rotation.x = PI / 2
+					kitchen.box(g, Vector3(kx, .905, z + .055), Vector3(.008, .022, .006), red) # pointer
+				if kind == "grill":
+					kitchen.box(g, Vector3(x, 1.06, z - .02), Vector3(w - .2, .035, .05), dark) # grease trough lip
+				else:
+					kitchen.box(g, Vector3(x, .885, z + .03), Vector3(.12, .05, .012), red) # thermostat face
+					for dx in [-.39, .39]: kitchen.box(g, Vector3(x + dx, .7, z + .03), Vector3(.1, .025, .03), red) # drain valve handles
+			"saute":
+				kitchen.box(g, Vector3(x, .92, z + .005), Vector3(w - .14, .11, .012), dark) # plate behind the existing knobs
+			"cold":
+				kitchen.box(g, Vector3(x + w * .5 - .22, .885, z + .01), Vector3(.2, .07, .014), dark) # cooler readout
+				kitchen.box(g, Vector3(x + w * .5 - .17, .885, z + .018), Vector3(.05, .025, .008), red)
+	kitchen.batch_static(g)

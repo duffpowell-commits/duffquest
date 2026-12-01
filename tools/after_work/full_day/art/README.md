@@ -12,7 +12,7 @@ Art reaches the clean export through a scoped overlay instead:
 ## Food sprites (batch 1)
 Built by `art/make_food.py` (Pillow, deterministic, free):
 - Drawn in the `kf_*` house style (thick ink outline, flat cel shade, one highlight): club, burger, melt, chips, slaw, cheddar.
-- Adapted from the repo's own `assets/art/kf_*`: pickle, romaine, spring mix, tomato, ranch, vinaigrette, red onion, jalapeño (onion re-hued).
+- Adapted from the repo's own `assets/art/kf_*`: pickle, romaine, spring mix, tomato (diced), ranch, vinaigrette, red onion, jalapeño (onion re-hued).
 
 Used in: pass (6 bins, plate, drag ghost), cold orders/salad (6 pans, bowl greens + topping), cold prep (tub contents).
 Grill patty and fryer fries already use the procedural textures in `station_palette.gd`; unchanged in this batch.
@@ -28,6 +28,19 @@ disposable staged copy by `prepare_full_day.sh`). It only retunes existing mater
 Measured in the staged project (`audit_day.gd`, 844x390, llvmpipe): kitchen draws 57 and primitives 64503 before
 and after. Mean frame time across three runs: before 35.1-40.1 ms, after 39.7-40.8 ms. That is within software-renderer
 noise, but it may be a real 1-3 ms. Not a phone benchmark.
+
+## Appliance detail (batch 5, after Blitzo's 6.5 review)
+`kitchen_dress.gd` `appliance_detail()` adds surface-mounted parts with the pinned builder's own `box()`/`cylinder()`
+helpers, then `batch_static()` merges them into one mesh per existing material (steel, dark, red: +3 draws):
+- Cooler: door gaskets, chrome bar pulls on stand-offs, top vent grille, temperature readout, louvred kick plate.
+- Line and cold-prep fronts: corner trim, louvred kick fronts, lip rivets.
+- Grill: control panel with four knobs and a grease trough lip. Fryer: panel, two dials, thermostat, drain valves.
+- Saute: a plate behind its existing knobs. Cold prep: a cooler readout.
+Nothing moves, no colliders or station transforms change. Kitchen draws 57 -> 60, primitives 64503 -> 66939
+(`audit_day.gd`, 844x390); llvmpipe frame time is within noise. Renders: `appliance_detail_before_after.png` (three
+sizes) and `appliance_detail_zoom.png`.
+Also: cheddar shreds are brighter and thicker with a thinner brown line, so they read as cheese at 360x800
+(`salad_cheddar_360x800.png`), and the unused `tomato_slices.png` sprite is dropped.
 
 ## Pre-baked textures
 `kitchen_dress.gd` used to build its five textures pixel by pixel when the kitchen loaded (about 110 ms on a desktop,

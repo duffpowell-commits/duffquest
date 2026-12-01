@@ -266,11 +266,11 @@ def make_slaw():
 
 def make_cheddar_shreds():
     c = Canvas(); rng = random.Random(8)
-    for _ in range(80):
-        r_ = math.sqrt(rng.random()); t_ = rng.uniform(0, math.tau); x = 96 + math.cos(t_) * r_ * 70; y = 100 + math.sin(t_) * r_ * 52; a = rng.uniform(0, math.pi); L = rng.uniform(18, 30); w = 3.6
+    for _ in range(64):
+        r_ = math.sqrt(rng.random()); t_ = rng.uniform(0, math.tau); x = 96 + math.cos(t_) * r_ * 70; y = 100 + math.sin(t_) * r_ * 52; a = rng.uniform(0, math.pi); L = rng.uniform(22, 34); w = 5.2
         dx, dy = math.cos(a) * L / 2, math.sin(a) * L / 2; nx, ny = -math.sin(a) * w, math.cos(a) * w
         m = c.mask([(x - dx + nx, y - dy + ny), (x + dx + nx, y + dy + ny), (x + dx - nx, y + dy - ny), (x - dx - nx, y - dy - ny)])
-        c.fill(m, shade(CHEDDAR, rng.uniform(-.08, .12))); c.outline(m, width=3 * SS)
+        c.fill(m, shade(hexc("#ffb733"), rng.uniform(-.04, .14))); c.outline(m, width=2 * SS, color=(110, 60, 20, 255))
     return c.save("cheddar")
 
 
@@ -302,7 +302,6 @@ def make_adapted():
     save_img(kf("vin"), "vinaigrette")
     save_img(kf("onion"), "red_onion")
     save_img(hue_to_green(kf("onion")), "jalapeno")
-    save_img(kf("tomato"), "tomato_slices")
 
 
 if __name__ == "__main__":
