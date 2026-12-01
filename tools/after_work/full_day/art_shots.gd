@@ -17,6 +17,9 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	s = load("res://day_scene.tscn").instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
 	while not s.active: await physics_frame
+	# Apartment at wake-up, then the evening at home.
+	s.reset_preview(); await frames(40); await shot(out, tag, "apartment_wake")
+	s.jump_to("evening"); await frames(40); await shot(out, tag, "apartment_evening")
 	# Kitchen overview at the first station spot (camera follows Duff).
 	s.jump_to("prep"); await frames(40); await shot(out, tag, "kitchen")
 	s.jump_to("grill"); await frames(40); await shot(out, tag, "kitchen_grill")
