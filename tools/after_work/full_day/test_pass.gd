@@ -207,6 +207,13 @@ func run() -> void:
 	for i in 2:
 		await tap_bin(1); hints.append(k.hint.text)
 	check("ticket 2's miss line names Table 7, never Table 4",k.ticket().name == "TABLE 7" and hints.any(func(h): return h.contains("Table 7")) and not hints.any(func(h): return h.contains("Table 4")))
+	# Misses made at the station reach the grade exactly once, when the station finishes.
+	var t2_until := Time.get_ticks_msec() + 20000
+	while s.loop.history.count("pass") == 0 and Time.get_ticks_msec() < t2_until:
+		if k.settle <= 0.0 and not k.tap_button.disabled: await tap(k.tap_button)
+		else: await process_frame
+	check("the pass files its misses for the grade",s.loop.station_results.has("pass") and s.loop.station_results.pass.misses == k.misses and k.misses >= 2)
+	check("the grade summary reflects the pass slips",s.loop.grade_summary().note.contains("Pass") and s.loop.grade_summary().note.contains("slip"))
 	# Clock-out card: the rapport cost is shown, and a shortcut day says so (and keeps saying so after a reload).
 	check("jump to clock-out",s.jump_to("close") and s.loop.shortcut and s.loop.state.phase == "close")
 	s.queue_free(); await frames(2); await new_scene()

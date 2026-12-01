@@ -35,6 +35,41 @@ const PASS_TICKETS := 2
 var pass_done := 0
 ## True when the day was started by the web review shortcut (?station=); shown on the close card.
 var shortcut := false
+## Performance grade (Duff, Dec 1): each of the six kitchen stations reports one result when it finishes,
+## scored 0.55-1.0 (minor mistakes cost a little, burns cost more); the close grade is the plain average
+## over the six stations (per station, never per reward record) through the existing Shift thresholds.
+## Pay stays the fixed $72 whatever the grade. A station with no result (e.g. a shortcut day) counts as
+## the old fixture score. Results are recorded once per station and saved as raw counts, recomputed on load.
+const GRADED := ["prep","wash","grill","fryer","salad","pass"]
+const FIXTURE_SCORE := .86
+const MINOR_COST := {"prep": 0.0, "wash": .05, "grill": .06, "fryer": .06, "salad": .06, "pass": .06}
+const BURN_COST := .15
+var station_results := {} # id -> {"misses": int, "burns": int}
+static func station_score(id: String, misses: int, burns: int) -> float:
+	var minor := maxi(0, misses - burns) # stations count a burn as a miss too; charge it once, as a burn
+	return clampf(1.0 - MINOR_COST.get(id, .06) * minor - BURN_COST * burns, .55, 1.0)
+## Once per station, only while it's the current task and before its reward: no duplicate penalties.
+func record_station_result(id: String, misses: int, burns := 0) -> bool:
+	if state.finished or state.phase != id or not id in GRADED or station_results.has(id): return false
+	station_results[id] = {"misses": clampi(misses, 0, 99), "burns": clampi(burns, 0, 99)}
+	return true
+func grade_summary() -> Dictionary:
+	var total := 0.0; var worst := ""; var worst_score := 1.0
+	for id in GRADED:
+		var r: Dictionary = station_results.get(id, {})
+		var sc := station_score(id, int(r.misses), int(r.burns)) if not r.is_empty() else FIXTURE_SCORE
+		total += sc
+		if not r.is_empty() and sc < worst_score: worst = id; worst_score = sc
+	var avg := total / GRADED.size()
+	var note := "Clean shift." if worst == "" else "Roughest: %s (%s)." % [STATION_LABELS[worst], result_words(station_results[worst])]
+	return {"grade": Shift.grade_for(avg), "avg": avg, "worst": worst, "note": note}
+const STATION_LABELS := {"prep": "Prep", "wash": "Dish pit", "grill": "Grill", "fryer": "Fryer", "salad": "Salad", "pass": "Pass"}
+static func result_words(r: Dictionary) -> String:
+	var parts: Array = []
+	if int(r.burns) > 0: parts.append("%d burnt" % int(r.burns))
+	var minor := maxi(0, int(r.misses) - int(r.burns))
+	if minor > 0: parts.append("%d slip%s" % [minor, "" if minor == 1 else "s"])
+	return ", ".join(parts)
 const STATION_BATCHES := {"prep":["quiz"],"wash":["prep"],"grill":["temp"],"fryer":["pickles","fryer"],"salad":["salad"],"pass":["sandwich","garnish"]}
 func opening() -> Dictionary:
 	var result := super.opening()
@@ -60,14 +95,14 @@ func choose(id: String) -> bool:
 		for station in STATION_BATCHES[id]: state.stations.append({"id":station,"score":.86})
 	if id == "close":
 		# Same Grade A fixture as the verified after-work loop. Existing Shift computes grade and wages.
-		var total_score := 0.0
-		for st in state.stations: total_score += st.score
-		state.grade = Shift.grade_for(total_score / state.stations.size())
-		state.shift_pay = int(round(Shift.compute_pay("full",state.stations.size(),state.grade,0,0.0,0).total * Daily.shift_pay("")))
+		# Graded on how the six stations went; pay stays the fixed Grade A amount (Duff: pay fixed at $72).
+		state.grade = grade_summary().grade
+		state.shift_pay = int(round(Shift.compute_pay("full",state.stations.size(),"A",0,0.0,0).total * Daily.shift_pay("")))
 		state.cash += state.shift_pay; state.energy = maxi(1,state.energy-Shift.ENERGY_COST.full); state.relationship -= 5; state.paid = true
 	state.phase = "evening" if id == "home" else ORDER[ORDER.find(id)+1]
 	state.last = a.quip; history.append(id)
 	if id == "wash": wash_racked = 0
+	if id == "ready": station_results = {} # a new day (or a replay) starts ungraded
 	if id == "grill": grill_plated = 0
 	if id == "fryer": fryer_plated = 0
 	if id == "prep": prep_done = 0
@@ -123,6 +158,7 @@ func save(path: String = SAVE, position = null, fraction := 0.0) -> bool:
 	if state.phase == "salad" and salad_done > 0: payload["salad_done"] = salad_done
 	if state.phase == "pass" and pass_done > 0: payload["pass_done"] = pass_done
 	if shortcut: payload["shortcut"] = true
+	if not station_results.is_empty(): payload["results"] = station_results.duplicate(true)
 	payload["saved_ms"] = int(Time.get_unix_time_from_system() * 1000.0)
 	if not SaveGame.write(payload, path): return false
 	_mirror_write(path, payload)
@@ -163,6 +199,16 @@ func resume(path: String = SAVE) -> bool:
 	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; pass_done = prior_pass; return false
 	wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0
 	shortcut = SaveGame.read(path).get("shortcut", false) == true
+	# Raw counts only, for stations already finished in the replayed history; scores are recomputed.
+	station_results = {}
+	var saved_results = SaveGame.read(path).get("results", {})
+	if saved_results is Dictionary:
+		for id in saved_results:
+			var r = saved_results[id]
+			if id in GRADED and history.has(id) and r is Dictionary and (r.get("misses") is int or r.get("misses") is float) and (r.get("burns", 0) is int or r.get("burns", 0) is float):
+				station_results[id] = {"misses": clampi(int(r.misses), 0, 99), "burns": clampi(int(r.get("burns", 0)), 0, 99)}
+	# The history replay graded the close before the results were loaded; grade it again now (pay is fixed).
+	if history.has("close"): state.grade = grade_summary().grade
 	if state.phase == "pass":
 		var sent = SaveGame.read(path).get("pass_done", 0)
 		if (sent is int or sent is float) and is_finite(float(sent)): pass_done = clampi(int(sent),0,PASS_TICKETS-1)
@@ -185,4 +231,4 @@ func resume(path: String = SAVE) -> bool:
 func reset(path: String = SAVE) -> void:
 	super.reset(path)
 	if _safe(path): _mirror_clear(path)
-	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0; shortcut = false
+	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0; shortcut = false; station_results = {}

@@ -357,7 +357,8 @@ func update_card() -> void:
 		card_body.text = "90 min   |   $0\nPlate and send %d dinner tickets.\n%s" % [PassStation.BOWLS,"%d sent. Pick up where you left off." % sent if sent else "Tap or drag plates, ring the bell, or tap the big button."]
 		confirm.text = "Keep sending" if sent else "Work the pass"
 	if pending == "close":
-		card_body.text = "8 station records  |  Grade A\n+$72 pay  |  -20 energy  |  -5 rapport (late night)\nClock out once. No meal refill in this fixture."
+		var g: Dictionary = loop.grade_summary()
+		card_body.text = "Grade %s  (%d%%)  |  8 station records\n%s\n+$72 pay (fixed)  |  -20 energy  |  -5 rapport (late night)" % [g.grade, int(round(g.avg * 100.0)), g.note]
 		if loop.shortcut: card_body.text += "\nReview shortcut: earlier stations auto-completed."
 		confirm.text = "Collect pay"
 func open_sink() -> void:
@@ -371,6 +372,7 @@ func sink_progress(racked: int) -> void:
 func sink_finished() -> void:
 	# The one place the wash reward is applied; phase/choose guards make a repeat a no-op.
 	if not sink_open or station_closing != "": return
+	loop.record_station_result("wash", sink.misses, 0)
 	if loop.choose("wash"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	station_closing = "sink"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func sink_cancelled() -> void:
@@ -388,6 +390,7 @@ func grill_progress(done: int) -> void:
 func grill_finished() -> void:
 	# The one place the grill reward is applied; phase/choose guards make a repeat a no-op.
 	if not grill_open or station_closing != "": return
+	loop.record_station_result("grill", grill.misses, grill.burns)
 	if loop.choose("grill"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	station_closing = "grill"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func grill_cancelled() -> void:
@@ -405,6 +408,7 @@ func pass_progress(done: int) -> void:
 func pass_finished() -> void:
 	# The one place the pass reward is applied; phase/choose guards make a repeat a no-op.
 	if not pass_open or station_closing != "": return
+	loop.record_station_result("pass", pass_ui.misses, 0)
 	if loop.choose("pass"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	station_closing = "pass"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func pass_cancelled() -> void:
@@ -422,6 +426,7 @@ func salad_progress(done: int) -> void:
 func salad_finished() -> void:
 	# The one place the salad reward is applied; phase/choose guards make a repeat a no-op.
 	if not salad_open or station_closing != "": return
+	loop.record_station_result("salad", salad.misses, 0)
 	if loop.choose("salad"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	station_closing = "salad"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func salad_cancelled() -> void:
@@ -439,6 +444,7 @@ func prep_progress(done: int) -> void:
 func prep_finished() -> void:
 	# The one place the prep reward is applied; phase/choose guards make a repeat a no-op.
 	if not prep_open or station_closing != "": return
+	loop.record_station_result("prep", 0, 0)
 	if loop.choose("prep"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	station_closing = "prep"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func prep_cancelled() -> void:
@@ -456,6 +462,7 @@ func fryer_progress(done: int) -> void:
 func fryer_finished() -> void:
 	# The one place the fryer reward is applied; phase/choose guards make a repeat a no-op.
 	if not fryer_open or station_closing != "": return
+	loop.record_station_result("fryer", fryer.misses, fryer.burns)
 	if loop.choose("fryer"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	station_closing = "fryer"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func fryer_cancelled() -> void:

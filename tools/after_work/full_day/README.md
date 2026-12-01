@@ -385,3 +385,39 @@ In one commit. Performance grading (approved by Duff, 16:42 UTC via Vig) comes s
   - Removing the rapport text failed the card check.
   - Removing the focus-out line failed the tab-pause check.
   - A whitelist without `home` failed the jump, walk and evening checks.
+
+### Performance grading (Dec 1, approved by Duff 16:42 UTC via Vig; separate commit, separate review)
+The close card's grade now comes from how the six kitchen stations actually went. Pay stays the fixed $72 whatever the grade.
+- **Score per station.** Each station reports its result once, when it finishes (`Day.record_station_result`, called by the scene's `*_finished` just before the unchanged `Day.choose`). The score is `clamp(1.0 - minor_cost × slips - 0.15 × burns, 0.55, 1.0)`.
+
+| Station | What counts | Cost each |
+|---|---|---|
+| Dish pit | Plate let go short of the rack (new `misses` counter) | 0.05 |
+| Grill | Early flip/plate | 0.06 |
+| Grill | Burnt patty | 0.15, charged once as a burn |
+| Fryer | Early lift / plating while dripping | 0.06 |
+| Fryer | Burnt batch | 0.15, charged once as a burn |
+| Salad | Wrong bin | 0.06 |
+| Pass | Wrong item or early bell | 0.06 |
+| Prep | Nothing can go wrong (any swap is legal) | always 1.0 |
+
+  The big-button path can't miss, so it only loses points if food burns.
+- **Grade.** The grade is the plain average of the six station scores (per station, never per reward record, so the fryer's and pass's two records don't double their weight), run through the existing `Shift.grade_for` thresholds: S ≥ 0.92, A ≥ 0.8, B ≥ 0.65, C ≥ 0.5.
+  - A clean day is S. One burn plus a few slips is still A.
+  - A station with no result (shortcut day, older save) counts as the old 0.86 fixture, so such a day stays A.
+- **Pay** is `Shift.compute_pay(... "A" ...)`, so it's fixed at $72. Energy and rapport are unchanged.
+- **Close card:** "Grade S (100%) | 8 station records", then the roughest station ("Roughest: Fryer (1 burnt, 2 slips).") or "Clean shift.", then "+$72 pay (fixed) | -20 energy | -5 rapport (late night)".
+- **Saves.** Raw counts are saved (`results`) and scores are recomputed on load. Results for stations not yet finished in the replayed history, or with junk values or unknown ids, are ignored. After a reload at or past clock-out the grade is recomputed, because the history replay grades the close before the results load. The resume-parity route test caught that.
+- **No double penalties.** A result is accepted once per station and only in its own phase. A new day or a replay clears them.
+  - Known leniency: a cold restart mid-station starts that station's counters at 0, so slips made before the restart don't count. They can't count twice.
+- **Tests.**
+  - `test_full_day.gd`: +20 grading checks (182 total).
+  - `test_pass.gd`: the pass files its real misses, and the summary names it.
+  - `test_day_scene.gd`: a clean big-button day grades S from six stations with pay still $72.
+  - Seen failing:
+    - Letting pay follow the grade: 3 FAIL.
+    - Charging a burn as a slip too: 1 FAIL.
+    - No regrade after reload: 1 FAIL. The route parity test also failed without it.
+- **Local results.**
+  - Rendered: `test_pass` 88 at all three sizes; route 349 at 390×844 (close card screenshot `09-close`); dish pit 70.
+  - Headless: route 165, pass 66, dish pit 45.

@@ -39,6 +39,8 @@ var pointer := -99
 var last_point := Vector2.INF
 var suds: Array = [] # [pos relative to plate, radius, life]
 var drops: Array = [] # [pos, velocity, life]
+## Plates let go of short of the rack (a minor slip for the grade; the plate just stays to rack again).
+var misses := 0
 var sparkle := 0.0
 var time := 0.0
 var started_at := 0
@@ -302,7 +304,9 @@ func finish_drag() -> void:
 	pointer = -99; last_point = Vector2.INF
 	if holding:
 		holding = false; plate_goal = plate_pos
-		if step == Step.RACK and in_rack(): rack_plate()
+		if step == Step.RACK:
+			if in_rack(): rack_plate()
+			else: misses += 1
 
 func scrub_sample(p: Vector2) -> void:
 	var brush := radius * .3

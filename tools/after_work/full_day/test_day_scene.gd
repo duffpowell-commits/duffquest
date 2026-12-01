@@ -217,7 +217,9 @@ func run() -> void:
 			if id == "travel":
 				check("kitchen and line cook outfit",s.in_kitchen and s.actor.has_meta("line_cook_apron"))
 				if replay_index == 0: await snap("02-kitchen-arrival")
-			if id == "close": check("pay and fatigue exactly once",s.loop.state.cash == 80 and s.loop.state.energy == 38 and s.loop.state.shift_pay == 72 and s.loop.state.stations.size() == 8)
+			if id == "close":
+				check("pay and fatigue exactly once",s.loop.state.cash == 80 and s.loop.state.energy == 38 and s.loop.state.shift_pay == 72 and s.loop.state.stations.size() == 8)
+				check("a clean big-button shift grades S from all six stations, pay still fixed",s.loop.state.grade == "S" and s.loop.station_results.size() == 6)
 			if id == "home": check("home and original outfit restored",not s.in_kitchen and not s.actor.has_meta("line_cook_apron"))
 			if replay_index == 1 and id in ["prep","close","eat"]:
 				await tap(s.save_button); var saved: Dictionary = s.loop.state.duplicate(true); var pos: Vector3 = s.player.position
