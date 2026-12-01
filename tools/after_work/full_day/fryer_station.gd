@@ -18,7 +18,7 @@ const DRAIN_SECONDS := 1.4 # hanging over the oil before the fries can be plated
 const TAP_SLOP := 26.0 # finger travel that still counts as a tap on the basket
 const FRIES := 24 # batons drawn per basket
 enum Stage {RACK, FRY, DRAIN, DONE}
-const STAGE_NAMES := ["LOAD", "FRYING", "DRAIN"]
+const STAGE_NAMES := ["LOAD", "FRY", "DRAIN"] # short: the title must fit beside Step away at large text
 const HINTS := ["Drag the basket down into the oil", "Tap the basket to lift it in the gold band", "Let it drip, then drag it to the plate"]
 const TAP_TEXT := ["Tap: lower", "Tap: lift", "Tap: plate"]
 const QUEUED_TEXT := ["", "Lift held for the band", "Plate held until it drips dry"]
@@ -586,8 +586,9 @@ func draw_basket_body(c: Vector2, hc: bool, t: float, seed: int, submerged: bool
 	var wire := Color.WHITE if hc else P.CHROME.darkened(.15)
 	# Handle: steel rod up and right to a black rubber grip.
 	var hook := Vector2(b.end.x - 4, b.position.y + 4)
-	draw_line(hook, hook + Vector2(radius * .9, -radius * .55), Color.WHITE if hc else P.STEEL_WORN, maxf(3.0, radius * .08))
-	draw_line(hook + Vector2(radius * .75, -radius * .46), hook + Vector2(radius * 1.45, -radius * .88), Color.WHITE if hc else P.RUBBER, maxf(6.0, radius * .2))
+	# Short enough to stay inside the well housing when the basket is hooked in.
+	draw_line(hook, hook + Vector2(radius * .5, -radius * .36), Color.WHITE if hc else P.STEEL_WORN, maxf(3.0, radius * .08))
+	draw_line(hook + Vector2(radius * .42, -radius * .3), hook + Vector2(radius * .78, -radius * .56), Color.WHITE if hc else P.RUBBER, maxf(6.0, radius * .18))
 	# Back of the basket, the fries inside, then the front mesh over them.
 	bquad(b, Color(0, 0, 0, .55) if not hc else Color(.1, .1, .1), Color(0, 0, 0, .7) if not hc else Color(.1, .1, .1)); flush()
 	fries(b.grow(-radius * .08), t, seed, FRIES, hc)
