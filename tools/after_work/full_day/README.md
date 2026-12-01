@@ -451,3 +451,13 @@ The close card's grade now comes from how the six kitchen stations actually went
   - "after the late shift the window is night again"
   - "the next morning shows the morning window"
 - **Renders:** `docs/renders/full-day-preview/wake/` (before and after, 390×844).
+
+**Grade card evidence in the exported web build (real touches):**
+- **How:** `web_grade_check.js` drives Chromium at 390×844 with CDP touch events only; no direct calls. Taps are scaled from the 540-wide UI canvas. The full step list is in the script header.
+- **Results**, each from `?station=salad`:
+  - **Clean:** "Grade A (91%) / Clean shift."
+  - **3 wrong salad picks:** "Grade A (88%) / Roughest: Salad (3 slips)."
+  - **8 wrong salad + 8 wrong pass picks:** "Grade B (76%) / Roughest: Salad (8 slips)."
+  - Pay is $72 every time ($8 → $80).
+- **Shots:** `docs/renders/full-day-preview/grade-web/`.
+- **Why 3 slips is still an A:** with a shortcut, the 4 skipped stations score the 0.86 fixture, so going below A from `?station=salad` takes about 8 mistakes at both salad and pass. A full day from a fresh save has no fixtures.
