@@ -186,6 +186,9 @@ func run() -> void:
 		await layout_checks("rotated"); await snap("sink-06-rotated")
 		root.size = old; DisplayServer.window_set_size(old); await frames(8)
 	var clock_before: int = s.loop.state.day_clock
+	# Slips already made this shift (plate 1 was dropped short of the rack) survive the cold resume.
+	var base: int = k.misses
+	check("slips made before the cold resume are kept",base == 1)
 	await scrub_by_drag()
 	# Hold the plate under the running tap until it's rinsed, then lift: a correct rinse is never a slip.
 	var held_at: Vector2 = k.plate_pos; var under := Vector2(k.stream_x,k.plate_pos.y)
@@ -195,12 +198,11 @@ func run() -> void:
 	while k.step == k.Step.RINSE and Time.get_ticks_msec() < rinse_until: await drag_to(under)
 	touch(under,false); await frames(2)
 	check("plate 3 rinsed and ready to rack",k.step == k.Step.RACK and k.racked == 2)
-	var slips: int = k.misses
-	check("lifting after a held rinse is not a slip",k.misses == slips and slips == 0)
+	check("lifting after a held rinse is not a slip",k.misses == base)
 	var tp: Vector2 = k.plate_pos; touch(tp,true); await frames(2); touch(tp,false); await frames(2)
-	check("a plain tap on the plate is not a slip",k.misses == 0)
+	check("a plain tap on the plate is not a slip",k.misses == base)
 	await carry(k.plate_pos + Vector2(0,-k.radius*.6))
-	check("a real carry that misses the rack is one slip",k.misses == 1 and k.step == k.Step.RACK and k.racked == 2)
+	check("a real carry that misses the rack is one slip",k.misses == base + 1 and k.step == k.Step.RACK and k.racked == 2)
 	# A system-cancelled touch (gesture nav, incoming call) over the rack is not a drop.
 	var cp: Vector2 = k.plate_pos
 	touch(cp,true); await process_frame
