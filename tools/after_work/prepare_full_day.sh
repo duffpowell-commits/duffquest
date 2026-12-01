@@ -4,6 +4,8 @@ cd "$(git rev-parse --show-toplevel)"
 bash tools/after_work/prepare_3d.sh "$1"
 cp tools/after_work/day.gd "$1/tools/after_work/"
 cp tools/after_work/full_day/*.gd tools/after_work/full_day/*.tscn "$1/"
+# Art lane overlay: station food sprites (draw-only; tools/after_work/full_day/art/make_food.py).
+mkdir -p "$1/wrr_food" && cp tools/after_work/full_day/art/food/*.png "$1/wrr_food/"
 icons=2f0df832b92bf51ff59286dc851ee9f8051240b9
 mkdir -p "$1/assets/launcher"
 for icon in app_icon_192.png app_icon_fg_432.png app_icon_bg_432.png app_icon_mono_432.png; do

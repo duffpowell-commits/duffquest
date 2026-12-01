@@ -9,6 +9,8 @@ signal finished
 signal cancelled
 const UI = preload("res://scripts/ui_style.gd")
 const P = preload("res://station_palette.gd")
+const Food = preload("res://food_art.gd") # art lane: drawn food sprites (draw-only)
+const FOOD := ["romaine", "spring_mix", "tomato", "cheddar", "ranch", "vinaigrette"]
 const BOWLS := 2
 const SETTLE_SECONDS := .7 # a finished bowl shows "UP" this long before the next ticket
 const TAP_SLOP := 26.0
@@ -305,6 +307,13 @@ func draw_bowl(hc: bool) -> void:
 	for k in added.size():
 		var bin: int = added[k]; var col := Color(.7, .7, .7) if hc else item_color(bin)
 		var bounce := (1.0 - drop_t) if k == added.size() - 1 else 1.0
+		if k < 2 and not hc and Food.tex(FOOD[bin]) != null:
+			# Greens: a heap of leaves; topping: a scatter on top. Fixed per bowl, so it never flickers.
+			var n := 7 if k == 0 else 5
+			for j in n:
+				var a := fr.randf() * TAU; var d := sqrt(fr.randf()) * rr * (.42 if k == 0 else .4)
+				Food.at(self, FOOD[bin], c + Vector2(cos(a), sin(a)) * d, rr * (.95 if k == 0 else .5) * bounce, fr.randf_range(-.9, .9))
+			continue
 		match k:
 			0:
 				for j in 26:
@@ -330,7 +339,10 @@ func draw_bin(i: int, hc: bool) -> void:
 	draw_rect(r, Color(.2, .2, .2) if hc else P.STEEL.darkened(.05))
 	var inner := r.grow(-6); inner.size.y -= 20 + (3 if large else 0)
 	draw_rect(inner, Color(.45, .45, .45) if hc else item_color(i))
-	if not hc:
+	if not hc and Food.tex(FOOD[i]) != null:
+		draw_rect(inner, P.STEEL_DARK.lightened(.35)) # the pan's inside
+		Food.fit(self, FOOD[i], inner.grow(-3))
+	elif not hc:
 		var fr := RandomNumberGenerator.new(); fr.seed = 40 + i
 		for j in 16: draw_circle(inner.position + Vector2(fr.randf() * inner.size.x, fr.randf() * inner.size.y), fr.randf_range(1.5, 3.5), item_color(i).darkened(.25) if j % 2 else item_color(i).lightened(.25))
 	var fs := 13 + (3 if large else 0)

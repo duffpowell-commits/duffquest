@@ -10,6 +10,8 @@ signal finished
 signal cancelled
 const UI = preload("res://scripts/ui_style.gd")
 const P = preload("res://station_palette.gd")
+const Food = preload("res://food_art.gd") # art lane: drawn food sprites (draw-only)
+const FOOD := ["club", "burger", "melt", "pickle", "slaw", "chips"]
 const BOWLS := 2 # tickets
 const SETTLE_SECONDS := .7 # a sent ticket shows "SENT" this long before the next one
 const TAP_SLOP := 26.0
@@ -295,8 +297,9 @@ func _draw() -> void:
 	draw_bell(hc)
 	for i in bins.size(): draw_bin(i, hc)
 	if holding >= 0 and holding != BELL and drag_at.distance_to(press_at) > TAP_SLOP:
-		draw_circle(drag_at, 22, Color.WHITE if hc else item_color(holding))
-		draw_arc(drag_at, 22, 0, TAU, 20, Color.BLACK, 2.0)
+		if hc or not Food.at(self, FOOD[holding], drag_at, 64.0):
+			draw_circle(drag_at, 22, Color.WHITE if hc else item_color(holding))
+			draw_arc(drag_at, 22, 0, TAU, 20, Color.BLACK, 2.0)
 	if tag_t > 0.0 and tag_text != "":
 		var f := UI.display; var fs := 22 + (4 if large else 0)
 		var at := bowl_rect.get_center() + Vector2(-f.get_string_size(tag_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * .5, -bowl_rect.size.y * .45 - (1.0 - tag_t) * 24.0)
@@ -334,7 +337,11 @@ func draw_bowl(hc: bool) -> void:
 	for k in mini(added.size(), 2):
 		var bin: int = added[k]; var col := Color(.7, .7, .7) if hc else item_color(bin)
 		var bounce := (1.0 - drop_t) if k == added.size() - 1 and bin != BELL else 1.0
-		if k == 0:
+		if k == 0 and not hc and Food.at(self, FOOD[bin], c + Vector2(-rr * .12, -rr * .1), rr * 1.25 * bounce):
+			pass # Sandwich sprite, centred on the plate.
+		elif k > 0 and not hc and bin < FOOD.size() and Food.at(self, FOOD[bin], c + Vector2(rr * .5, rr * .45), rr * .62 * bounce):
+			pass # Garnish sprite at the side of the plate.
+		elif k == 0:
 			# Sandwich: a square cut on the diagonal, the two halves pulled slightly apart, filling at the cut.
 			var h := rr * .38 * bounce; var o := c + Vector2(-rr * .1, -rr * .05); var gap := Vector2(rr * .05, -rr * .05)
 			var halves := [PackedVector2Array([o + Vector2(-h, -h) + gap, o + Vector2(h, -h) + gap, o + Vector2(h, h) + gap]), PackedVector2Array([o + Vector2(-h, -h) - gap, o + Vector2(h, h) - gap, o + Vector2(-h, h) - gap])]
@@ -387,7 +394,9 @@ func draw_bin(i: int, hc: bool) -> void:
 	draw_rect(inner, Color(.3, .3, .3) if hc else P.CERAMIC_RIM.darkened(.05))
 	var c := inner.get_center(); var rr := minf(inner.size.x, inner.size.y) * .38
 	var col := Color(.65, .65, .65) if hc else item_color(i)
-	if i < 3:
+	if not hc and Food.fit(self, FOOD[i], inner.grow(-3)):
+		pass # Plate-ready portion sprite under the lamp.
+	elif i < 3:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-rr, rr * .6), c + Vector2(rr, rr * .6), c + Vector2(0, -rr * .8)]), col)
 		if not hc: draw_line(c + Vector2(-rr * .5, 0), c + Vector2(rr * .5, 0), [P.GREEN, P.PATTY, P.CHEESE][i], 4.0)
 	else:
