@@ -271,4 +271,18 @@ func run():
 	var ojunk: Dictionary = D.SaveGame.read(D.TEST_DAY_SAVE); ojunk["open"] = 42; D.SaveGame.write(ojunk, D.TEST_DAY_SAVE)
 	var oj = D.new(); check("a junk open station is ignored",oj.resume(D.TEST_DAY_SAVE) and oj.open_station == "")
 	os.open_station = "wash"; os.choose("wash"); check("finishing the station clears it",os.open_station == "")
+	# Old saves still load: a real mid-dish-pit save written by the b2fbd4b code (no "open" key).
+	var raw_old := FileAccess.get_file_as_string("res://tools/after_work/fixtures/day_save_b2fbd4b_midwash.json")
+	var fo := FileAccess.open(D.TEST_DAY_SAVE, FileAccess.WRITE); fo.store_string(raw_old); fo.close()
+	var old = D.new()
+	check("a b2fbd4b save loads",old.resume(D.TEST_DAY_SAVE) and old.state.phase == "wash" and old.history == ["ready","travel","prep"])
+	check("the old save keeps its plate, slips and results",old.wash_racked == 1 and old.station_marks == {"misses":2,"burns":0} and old.station_results.get("prep",{}) == {"misses":0,"burns":0})
+	check("an old save has no open station, so nothing reopens",old.open_station == "")
+	# Save identity is unchanged: same file, same schema, same keys (plus "open" only while a station is open).
+	check("save identity: same file names",D.DAY_SAVE == "user://full_day_preview.json" and D.TEST_DAY_SAVE == "user://full_day_preview_test.json")
+	old.save(D.TEST_DAY_SAVE); var again: Dictionary = D.SaveGame.read(D.TEST_DAY_SAVE); var before: Dictionary = JSON.parse_string(raw_old)
+	var new_keys: Array = again.keys().filter(func(k): return not before.has(k))
+	check("save identity: same schema and keys",int(again.after_work_schema) == 2 and int(again.version) == int(before.version) and new_keys.is_empty())
+	old.open_station = "wash"; old.save(D.TEST_DAY_SAVE)
+	check("the only new key is open, and only while a station is open",D.SaveGame.read(D.TEST_DAY_SAVE).get("open","") == "wash")
 	quit(1 if failures else 0)
