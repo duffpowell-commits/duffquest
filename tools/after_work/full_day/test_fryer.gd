@@ -117,6 +117,7 @@ func run() -> void:
 	var misses: int = f.misses
 	await settle(); await tap_basket()
 	check("early lift is a miss, basket stays in the oil",f.stage == f.Stage.FRY and f.misses == misses + 1 and f.shake > 0.0 and f.hint.text == f.EARLY[0])
+	check("an early tap on the basket itself is never queued (direct play keeps its timing)",not f.queued and f.tap_button.text == f.TAP_TEXT[1] and f.cook < f.BAND.x)
 	await wait_cook(f.BAND.x + .03)
 	check("gold band reached",f.in_band() and f.stage == f.Stage.FRY)
 	await snap("fryer-03-band")

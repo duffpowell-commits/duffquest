@@ -706,6 +706,63 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  full-day-fryer-web:
+    # Artifact-only browser ZIP of the isolated full-day preview, for play reviews (Duff's OK, Dec 1).
+    # Same staged source as the fryer test APK. No Pages, itch, release, production export or signing.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ccr-c3daa19f-39sgdn'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install Godot and the stock web template
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors -o godot.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
+          unzip -q godot.zip
+          sudo mv Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
+          curl -fsSL --retry 5 --retry-all-errors -o tpl.tpz https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          mkdir -p "$T"
+          unzip -q -j -o tpl.tpz templates/web_nothreads_release.zip templates/version.txt -d "$T"
+          rm tpl.tpz
+      - name: Export the isolated preview for the browser
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags --depth=1 origin 24499b58f2af8e1834f660cd9e18e63fcd69b069 2f0df832b92bf51ff59286dc851ee9f8051240b9
+          work="$(mktemp -d)"
+          preview="$work/project"
+          bash tools/after_work/prepare_full_day.sh "$preview"
+          cat tools/after_work/full_day/web_preview_preset.cfg >> "$preview/export_presets.cfg"
+          out="$PWD/preview-fryer-web"; mkdir -p "$out/site"
+          if ! timeout 600 godot --headless --path "$preview" --import > "$out/import.log" 2>&1; then
+            grep -q "loading_editor_layout" "$out/import.log"
+            test -d "$preview/.godot/imported"
+            echo "::warning::preview import exited non-zero during editor shutdown after completing; continuing"
+          fi
+          if grep -E "SCRIPT ERROR|Parse Error" "$out/import.log"; then exit 1; fi
+          godot --headless --path "$preview" --export-release Web "$out/site/index.html" 2>&1 | tee "$out/export.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Export failed" "$out/export.log"; then exit 1; fi
+          for f in index.html index.js index.wasm index.pck; do test -s "$out/site/$f"; done
+          (cd "$out/site" && zip -qr ../wrr-full-day-preview-web.zip .)
+          printf '%s\n' "$GITHUB_SHA" > "$out/source-commit.txt"
+          printf '%s\n' 'Isolated full-day preview (dish pit, grill, fryer) for play review. Unzip and serve the folder over http (e.g. python3 -m http.server), then open index.html. Not the live game; no saves shared with it.' > "$out/HOW-TO-PLAY.txt"
+          (cd "$out" && sha256sum wrr-full-day-preview-web.zip > SHA256SUMS)
+          rm -rf "$out/site"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wrr-full-day-preview-web-${{ github.sha }}
+          path: preview-fryer-web/
+          if-no-files-found: error
+          retention-days: 7
+
   export:
     if: github.ref != 'refs/heads/preview/full-day-s26-polish' && github.head_ref != 'preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.head_ref != 'preview/full-day-walk-apron' && github.ref != 'refs/heads/ccr-47c2c211-847imp' && github.head_ref != 'ccr-47c2c211-847imp' && github.ref != 'refs/heads/preview/full-day-dish-pit-polish' && github.head_ref != 'preview/full-day-dish-pit-polish' && github.ref != 'refs/heads/ccr-27ed726e-asiij3' && github.head_ref != 'ccr-27ed726e-asiij3' && github.ref != 'refs/heads/ccr-c3daa19f-39sgdn' && github.head_ref != 'ccr-c3daa19f-39sgdn'
     needs: test

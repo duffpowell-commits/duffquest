@@ -105,6 +105,7 @@ func run() -> void:
 	var misses: int = g.misses
 	await tap_patty()
 	check("early flip is a miss, patty stays on side 1",g.stage == g.Stage.SIDE1 and g.misses == misses + 1 and g.shake > 0.0 and g.hint.text == g.EARLY[0])
+	check("an early tap on the patty itself is never queued (direct play keeps its timing)",not g.queued and g.tap_button.text == g.TAP_TEXT[1] and g.cook < g.BAND.x)
 	await wait_cook(g.BAND.x + .03)
 	check("gold band reached",g.in_band() and g.stage == g.Stage.SIDE1)
 	await snap("grill-03-band")
@@ -224,7 +225,11 @@ func run() -> void:
 	while Time.get_ticks_msec() < bg_until: await physics_frame
 	var saved = JSON.parse_string(FileAccess.get_file_as_string("user://full_day_preview_test.json"))
 	check("background during the hold freezes it and the reward is saved",s.paused_preview and s.grill_open and s.station_closing == "grill" and saved is Dictionary and saved.history.has("grill"))
-	s.notification(Node.NOTIFICATION_APPLICATION_RESUMED); await frames(3)
+	s.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	# The OS bringing the app back is not a tap: the game stays paused and the hold stays frozen until Resume.
+	var fg_until := Time.get_ticks_msec() + 1600
+	while Time.get_ticks_msec() < fg_until: await physics_frame
+	check("foreground without a tap stays paused and keeps the hold",s.paused_preview and s.pause_sheet.visible and s.grill_open and s.station_closing == "grill")
 	await tap(s.pause_resume); await frames(3)
 	check("back from background shows ORDER UP again",not s.paused_preview and s.grill_open and g.visible and g.title.text == "ORDER UP")
 	until = Time.get_ticks_msec() + 5000
