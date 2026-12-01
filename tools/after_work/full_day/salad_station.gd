@@ -105,7 +105,8 @@ func _chime() -> AudioStreamWAV:
 ## Open at the saved number of finished bowls (never the full count).
 func begin(already_done: int) -> void:
 	var target := clampi(already_done, 0, BOWLS - 1)
-	var keep := not completed and target == bowl and time > 0.0 and added.size() < 3
+	# A finished bowl still in its "up" beat is kept too (like prep keeps a lined-up shelf).
+	var keep := not completed and target == bowl and time > 0.0
 	bowl = target; completed = false; frozen = false
 	show()
 	if not keep: new_bowl()

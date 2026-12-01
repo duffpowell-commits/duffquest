@@ -64,6 +64,22 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	if loop.has_resume_position and free_position(loop.resume_position): player.position = loop.resume_position
 	active = true; update_camera(); refresh()
+	if OS.has_feature("web"):
+		# Review shortcut for the isolated web preview: ?station=pass starts a fresh day at that station.
+		var want = JavaScriptBridge.eval("new URLSearchParams(location.search).get('station')||''", true)
+		if want is String and want != "": jump_to(want)
+## Dev/review shortcut (web ?station=<id>): a fresh day with every earlier action done, Duff at the station.
+## Uses only the normal Day.choose path, so rewards are exactly what playing up to that point gives.
+const JUMP_STATIONS := ["prep","wash","grill","fryer","salad","pass","close"]
+func jump_to(id: String) -> bool:
+	if not id in JUMP_STATIONS: return false
+	reset_preview()
+	for step in Day.ORDER:
+		if step == id: break
+		if not loop.choose(step): return false
+	sync_zone(); player.position = DAY_SPOTS[id][1]; checkpoint()
+	status = "Review shortcut: fresh day at %s." % DAY_SPOTS[id][0]; refresh()
+	return true
 func kitchen_phase() -> bool: return loop.state.phase in ["prep","wash","grill","fryer","salad","pass","close","home"]
 func active_spots() -> Dictionary:
 	if loop.state.phase == "evening": return SPOTS

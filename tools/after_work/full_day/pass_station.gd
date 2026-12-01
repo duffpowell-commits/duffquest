@@ -18,7 +18,7 @@ const BINS := ["CLUB", "BURGER", "MELT", "PICKLE", "SLAW", "CHIPS"]
 const BELL := 6
 const STEP_NAMES := ["SANDWICH", "GARNISH", "BELL"]
 const TICKETS := [{"name": "TABLE 4", "items": [0, 3, BELL]}, {"name": "TABLE 7", "items": [2, 4, BELL]}]
-const WRONG := ["Not on the ticket. Check it again.", "Wrong plate. Table 4 will riot."]
+const WRONG := ["Not on the ticket. Check it again.", "Wrong plate. {table} will riot."]
 const EARLY_BELL := "Plate's not done. Don't ring a half plate."
 const QUIPS := ["Table 4 out. Somebody claps. Probably sarcastically.", "Last tickets clear. The rail is still judgy."]
 var bowl := 0 # bowls finished
@@ -112,7 +112,8 @@ func _chime() -> AudioStreamWAV:
 ## Open at the saved number of finished bowls (never the full count).
 func begin(already_done: int) -> void:
 	var target := clampi(already_done, 0, BOWLS - 1)
-	var keep := not completed and target == bowl and time > 0.0 and added.size() < 3
+	# A sent ticket still in its "sent" beat is kept too (like prep keeps a lined-up shelf).
+	var keep := not completed and target == bowl and time > 0.0
 	bowl = target; completed = false; frozen = false
 	show()
 	if not keep: new_bowl()
@@ -129,6 +130,8 @@ func bin_at(p: Vector2) -> int:
 		if bins[i].has_point(p): return i
 	if bell_rect.has_point(p): return BELL
 	return -1
+## Miss lines for the ticket in hand (the table name is never another ticket's).
+func wrong_lines() -> Array: return WRONG.map(func(l): return l.replace("{table}", ticket().name.capitalize()))
 func busy() -> bool: return frozen or completed or not visible or settle > 0.0
 
 func layout() -> void:
@@ -211,7 +214,7 @@ func add(bin: int) -> bool:
 	if busy() or bin < 0: return false
 	if bin != next_item():
 		misses += 1; shake = 1.0; shake_bin = bin; buzz.play()
-		say(EARLY_BELL if bin == BELL else WRONG[misses % WRONG.size()])
+		say(EARLY_BELL if bin == BELL else wrong_lines()[misses % WRONG.size()])
 		return false
 	added.append(bin)
 	if bin == BELL:

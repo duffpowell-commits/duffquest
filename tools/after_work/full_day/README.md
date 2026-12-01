@@ -346,3 +346,23 @@ Stills and footage are in `docs/renders/full-day-preview/pass/`.
 - Blitzo's actual play of the browser ZIP.
 - Two consecutive in-game days from a fresh save. `test_day_scene` plays one full day, saves and reloads at prep, close and eat, then replays it with uninterrupted vs resumed parity. It does not yet play day 2 straight after day 1.
 - Duff's phone check and the fresh-eyes review on the exact head.
+
+### Review batch after Blitzo's actual play and fresh-eyes PASS on `cdbe1b9` (Dec 1)
+All of these go in one commit, so there's one CI run and one re-review.
+- **Web save lost on a quick reload (Blitzo's item 1, real and confirmed).**
+  - In the browser build, `user://` lives in IndexedDB and Godot flushes it asynchronously. In headless Chromium, reloading 50 ms after a save brought back the earlier state (7:00 instead of 7:30). After 4 s the save was kept.
+  - Fix in `day.gd`: on web only, every save is also mirrored to `localStorage`, which writes synchronously, under `wrr_full_day:<path>`. `resume()` restores the mirror when it's newer than the file (by `saved_ms`). `reset()` clears it.
+  - Re-tested on a rebuilt web export: the 50 ms reload now keeps 7:30 AM. Phone builds are unaffected (`OS.has_feature("web")` guard).
+  - This predates the PR: every station's progress used the same path.
+- **Salad and pass: Step away during the 0.7 s UP/SENT beat kept nothing.** The finished bowl or ticket is now kept, like prep keeps a lined-up shelf (`keep` no longer requires an unfinished round). New checks "reopening keeps the finished bowl" and "reopening keeps the sent ticket". The salad check failed on `cdbe1b9`; the pass one was confirmed the same way.
+- **Pass miss line:** "Wrong plate. Table 4 will riot." now names the ticket in hand (`wrong_lines()`), so Table 7 says Table 7.
+- **HOW-TO-PLAY.txt** in the web ZIP lists all six stations and the review shortcut.
+- **Review shortcut (Blitzo's item 4):** `index.html?station=pass` (also `prep`, `wash`, `grill`, `fryer`, `salad`, `close`) starts a fresh day at that station.
+  - It goes through the normal `Day.choose` path only, so the state is exactly what playing there gives.
+  - Tested in `test_pass.gd`: unknown ids are rejected, the jumped state equals a direct replay, and it resumes after a reload. In the browser, `?station=pass` lands at the pass at 4:15 PM with 0 page errors.
+  - It's web-only (it reads the page URL) and reachable only from the isolated preview's URL.
+- **Noted, not fixed here:** the web build probably doesn't auto-pause stations on a tab switch (`day_scene.gd` only listens for `NOTIFICATION_APPLICATION_PAUSED`). This predates the PR and needs its own small change.
+- **Local results:**
+  - Rendered `test_salad` 68 and `test_pass` 74 at all three sizes. `test_day_scene` passes every gameplay check at 390×844.
+  - Headless: salad 46, pass 52, prep 42, fryer 57, grill 55, dish pit 45, day scene 163, 3d 66, motion 11.
+  - `test_full_day` 162.

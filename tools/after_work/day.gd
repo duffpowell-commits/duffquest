@@ -120,8 +120,34 @@ func save(path: String = SAVE, position = null, fraction := 0.0) -> bool:
 	if state.phase == "prep" and prep_done > 0: payload["prep_done"] = prep_done
 	if state.phase == "salad" and salad_done > 0: payload["salad_done"] = salad_done
 	if state.phase == "pass" and pass_done > 0: payload["pass_done"] = pass_done
-	return SaveGame.write(payload, path)
+	payload["saved_ms"] = int(Time.get_unix_time_from_system() * 1000.0)
+	if not SaveGame.write(payload, path): return false
+	_mirror_write(path, payload)
+	return true
+## Web builds: user:// lives in IndexedDB and is flushed asynchronously, so a reload right after a save
+## lost it (seen in Chromium: reload 50 ms after a save restored the earlier state). Each save is also
+## mirrored to localStorage, which writes synchronously, and resume() takes whichever copy is newer.
+const WEB_MIRROR := "wrr_full_day:"
+static func _web() -> bool: return OS.has_feature("web")
+func _mirror_write(path: String, payload: Dictionary) -> void:
+	if not _web(): return
+	JavaScriptBridge.eval("try{localStorage.setItem(%s,%s)}catch(e){}" % [JSON.stringify(WEB_MIRROR + path), JSON.stringify(JSON.stringify(payload))], true)
+func _mirror_clear(path: String) -> void:
+	if not _web(): return
+	JavaScriptBridge.eval("try{localStorage.removeItem(%s)}catch(e){}" % JSON.stringify(WEB_MIRROR + path), true)
+## If the localStorage copy is newer than the file (the IndexedDB flush didn't finish), put it back first.
+func _mirror_restore(path: String) -> void:
+	if not _web(): return
+	var raw = JavaScriptBridge.eval("(function(){try{return localStorage.getItem(%s)||''}catch(e){return ''}})()" % JSON.stringify(WEB_MIRROR + path), true)
+	if not raw is String or raw == "": return
+	var mirrored = JSON.parse_string(raw)
+	if not mirrored is Dictionary: return
+	var file := SaveGame.read(path)
+	if file.is_empty() or float(mirrored.get("saved_ms", 0)) > float(file.get("saved_ms", 0)):
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f: f.store_string(raw); f.close()
 func resume(path: String = SAVE) -> bool:
+	if _safe(path): _mirror_restore(path)
 	var prior := wash_racked; var prior_grill := grill_plated; var prior_fryer := fryer_plated; var prior_prep := prep_done; var prior_salad := salad_done; var prior_pass := pass_done
 	# A rejected save restores the live run, including its interim station progress.
 	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; pass_done = prior_pass; return false
@@ -147,4 +173,5 @@ func resume(path: String = SAVE) -> bool:
 	return true
 func reset(path: String = SAVE) -> void:
 	super.reset(path)
+	if _safe(path): _mirror_clear(path)
 	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0

@@ -87,7 +87,7 @@ func run() -> void:
 	var k = s.pass_ui
 	check("table 4 first, club next",k.ticket().name == "TABLE 4" and k.next_item() == 0)
 	await tap_bin(1)
-	check("wrong item is a miss and adds nothing",k.added.is_empty() and k.misses == 1 and k.shake > 0.0 and k.hint.text in k.WRONG)
+	check("wrong item is a miss and adds nothing",k.added.is_empty() and k.misses == 1 and k.shake > 0.0 and k.hint.text in k.wrong_lines())
 	var bell: Vector2 = k.bell_rect.get_center(); touch(bell,true); await frames(2); touch(bell,false); await frames(2)
 	check("ringing the bell on an empty plate is a miss and sends nothing",k.added.is_empty() and k.misses == 2 and k.hint.text == k.EARLY_BELL)
 	await tap_bin(0)
@@ -102,6 +102,11 @@ func run() -> void:
 	touch(bell,true); await frames(2); touch(bell,false); await frames(2)
 	check("the bell sends the finished plate",k.added == [0,3,k.BELL] and k.settle > 0.0 and k.tap_button.disabled)
 	await snap("pass-03-sent")
+	# Step away during the sent beat: the sent ticket is kept, as prep keeps a lined-up shelf.
+	await tap(k.cancel_button)
+	check("step away during the sent beat closes the pass",not s.pass_open and s.loop.state == before)
+	await open_at_pass()
+	check("reopening keeps the sent ticket",s.pass_open and k.added == [0,3,k.BELL] and k.settle > 0.0)
 	k.tap(); await tap_bin(2)
 	check("taps during the sent beat do nothing",k.bowl == 0 and k.added == [0,3,k.BELL])
 	await settle_wait()
@@ -174,4 +179,12 @@ func run() -> void:
 	check("clock out is next",s.active_spots().has("close") and s.loop.reason("close") == "")
 	s.queue_free(); await frames(2); await new_scene()
 	check("resume after completion keeps it done",s.loop.state == after and s.loop.pass_done == 0)
+	# Review shortcut (web ?station=pass): a fresh day at the pass through the normal choose path only.
+	check("jump shortcut rejects unknown stations",not s.jump_to("bogus") and not s.jump_to("bed"))
+	check("jump to the pass from a fresh day",s.jump_to("pass") and s.loop.state.phase == "pass" and s.loop.history == ["ready","travel","prep","wash","grill","fryer","salad"] and s.loop.state.stations.size() == 6 and s.player.position.distance_to(s.DAY_SPOTS.pass[1]) < .01)
+	var direct = s.Day.new()
+	for id in ["ready","travel","prep","wash","grill","fryer","salad"]: direct.choose(id)
+	check("jump gives exactly what playing there gives",s.loop.state == direct.state)
+	s.queue_free(); await frames(2); await new_scene()
+	check("jumped day resumes at the pass",s.loop.state.phase == "pass" and s.loop.history.size() == 7)
 	s.reset_preview(); quit(1 if fails else 0)

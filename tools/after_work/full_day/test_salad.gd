@@ -101,6 +101,11 @@ func run() -> void:
 	await tap_bin(4)
 	check("the third item finishes the bowl",k.added == [0,2,4] and k.settle > 0.0 and k.tap_button.disabled)
 	await snap("salad-03-up")
+	# Step away during the bowl-up beat: the finished bowl is kept, as prep keeps a lined-up shelf.
+	await tap(k.cancel_button)
+	check("step away during the bowl-up beat closes the salad",not s.salad_open and s.loop.state == before)
+	await open_at_salad()
+	check("reopening keeps the finished bowl",s.salad_open and k.added == [0,2,4] and k.settle > 0.0)
 	k.tap(); await tap_bin(1)
 	check("taps during the bowl-up beat do nothing",k.bowl == 0 and k.added == [0,2,4])
 	await settle_wait()
