@@ -194,9 +194,10 @@ func _mirror_restore(path: String) -> void:
 		if f: f.store_string(raw); f.close()
 func resume(path: String = SAVE) -> bool:
 	if _safe(path): _mirror_restore(path)
+	var prior_results := station_results.duplicate(true); var prior_shortcut := shortcut
 	var prior := wash_racked; var prior_grill := grill_plated; var prior_fryer := fryer_plated; var prior_prep := prep_done; var prior_salad := salad_done; var prior_pass := pass_done
 	# A rejected save restores the live run, including its interim station progress.
-	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; pass_done = prior_pass; return false
+	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; pass_done = prior_pass; station_results = prior_results; shortcut = prior_shortcut; return false
 	wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0
 	shortcut = SaveGame.read(path).get("shortcut", false) == true
 	# Raw counts only, for stations already finished in the replayed history; scores are recomputed.

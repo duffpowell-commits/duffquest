@@ -392,7 +392,7 @@ The close card's grade now comes from how the six kitchen stations actually went
 
 | Station | What counts | Cost each |
 |---|---|---|
-| Dish pit | Plate let go short of the rack (new `misses` counter) | 0.05 |
+| Dish pit | Plate *carried during the rack step* and let go short of the rack (new `misses` counter). Lifting after holding the plate under the tap, or a plain tap on the plate, is never a slip (fixed after the fresh-eyes BLOCK on `fdd9375`). | 0.05 |
 | Grill | Early flip/plate | 0.06 |
 | Grill | Burnt patty | 0.15, charged once as a burn |
 | Fryer | Early lift / plating while dripping | 0.06 |
@@ -421,3 +421,8 @@ The close card's grade now comes from how the six kitchen stations actually went
 - **Local results.**
   - Rendered: `test_pass` 88 at all three sizes; route 349 at 390×844 (close card screenshot `09-close`); dish pit 70.
   - Headless: route 165, pass 66, dish pit 45.
+
+**Fix after the fresh-eyes BLOCK on `fdd9375`:**
+- **Dish pit false slips.** A correct rinse (hold under the tap, then lift) and a plain tap on the plate during RACK were each counted as a slip. The fix only counts a pickup that began in RACK and moved more than 26 px (`rack_drag_from`, `rack_drag_far`). New checks: "lifting after a held rinse is not a slip", "a plain tap on the plate is not a slip" and "a real carry that misses the rack is one slip". All three failed on `fdd9375`.
+- **Rejected resume.** A rejected resume now restores the live `station_results` and `shortcut`, like the interim counters. New check "a rejected save keeps the live results" failed on `fdd9375`.
+- **Local:** rendered `test_dish_sink` 73 at all three sizes and route 323 at 390×844 (gameplay checks). Headless route 165, `test_full_day` 183.

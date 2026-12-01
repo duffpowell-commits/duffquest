@@ -39,8 +39,12 @@ var pointer := -99
 var last_point := Vector2.INF
 var suds: Array = [] # [pos relative to plate, radius, life]
 var drops: Array = [] # [pos, velocity, life]
-## Plates let go of short of the rack (a minor slip for the grade; the plate just stays to rack again).
+## Plates carried during RACK and let go of short of the rack (a minor slip for the grade; the plate just
+## stays to rack again). Lifting after holding it under the tap, or a plain tap on the plate, is never a slip.
 var misses := 0
+var rack_drag_from := Vector2.INF # where a RACK-step pickup started; INF if the pickup began before RACK
+var rack_drag_far := false
+const SLIP_SLOP := 26.0
 var sparkle := 0.0
 var time := 0.0
 var started_at := 0
@@ -286,6 +290,7 @@ func press(id: int, p: Vector2) -> void:
 		pointer = id; last_point = p; sponge_at = p; scrub_sample(p)
 	elif step in [Step.RINSE, Step.RACK] and on_plate(p):
 		pointer = id; holding = true; grab = plate_pos - p
+		rack_drag_from = p if step == Step.RACK else Vector2.INF; rack_drag_far = false
 	queue_redraw()
 
 func move_to(p: Vector2) -> void:
@@ -298,6 +303,7 @@ func move_to(p: Vector2) -> void:
 		if n > 0: last_point = p; sponge_at = p; play_scrub(); check_scrub()
 	elif holding:
 		plate_pos = (p + grab).clamp(area.position, area.end); plate_goal = plate_pos
+		if rack_drag_from != Vector2.INF and p.distance_to(rack_drag_from) > SLIP_SLOP: rack_drag_far = true
 	queue_redraw()
 
 func finish_drag() -> void:
@@ -306,7 +312,8 @@ func finish_drag() -> void:
 		holding = false; plate_goal = plate_pos
 		if step == Step.RACK:
 			if in_rack(): rack_plate()
-			else: misses += 1
+			elif rack_drag_from != Vector2.INF and rack_drag_far: misses += 1
+		rack_drag_from = Vector2.INF; rack_drag_far = false
 
 func scrub_sample(p: Vector2) -> void:
 	var brush := radius * .3

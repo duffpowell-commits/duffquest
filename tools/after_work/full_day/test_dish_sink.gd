@@ -187,10 +187,20 @@ func run() -> void:
 		root.size = old; DisplayServer.window_set_size(old); await frames(8)
 	var clock_before: int = s.loop.state.day_clock
 	await scrub_by_drag()
-	await carry(Vector2(k.stream_x,k.plate_pos.y))
+	# Hold the plate under the running tap until it's rinsed, then lift: a correct rinse is never a slip.
+	var held_at: Vector2 = k.plate_pos; var under := Vector2(k.stream_x,k.plate_pos.y)
+	touch(held_at,true); await process_frame
+	for i in 8: await drag_to(held_at.lerp(under,float(i+1)/8))
 	var rinse_until := Time.get_ticks_msec() + 6000
-	while k.step == k.Step.RINSE and Time.get_ticks_msec() < rinse_until: await process_frame
+	while k.step == k.Step.RINSE and Time.get_ticks_msec() < rinse_until: await drag_to(under)
+	touch(under,false); await frames(2)
 	check("plate 3 rinsed and ready to rack",k.step == k.Step.RACK and k.racked == 2)
+	var slips: int = k.misses
+	check("lifting after a held rinse is not a slip",k.misses == slips and slips == 0)
+	var tp: Vector2 = k.plate_pos; touch(tp,true); await frames(2); touch(tp,false); await frames(2)
+	check("a plain tap on the plate is not a slip",k.misses == 0)
+	await carry(k.plate_pos + Vector2(0,-k.radius*.6))
+	check("a real carry that misses the rack is one slip",k.misses == 1 and k.step == k.Step.RACK and k.racked == 2)
 	# A system-cancelled touch (gesture nav, incoming call) over the rack is not a drop.
 	var cp: Vector2 = k.plate_pos
 	touch(cp,true); await process_frame
