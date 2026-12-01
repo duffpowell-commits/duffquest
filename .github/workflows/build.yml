@@ -84,7 +84,7 @@ jobs:
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-model.log
             grep -q "^PASS " preview-model.log
           done
-          for f in test_3d.gd test_day_scene.gd test_motion.gd test_dish_sink.gd test_grill.gd test_fryer.gd test_prep.gd test_salad.gd; do
+          for f in test_3d.gd test_day_scene.gd test_motion.gd test_dish_sink.gd test_grill.gd test_fryer.gd test_prep.gd test_salad.gd test_pass.gd; do
             timeout 600 godot --headless --path "$preview" --resolution 844x390 --script "$f" 2>&1 | tee preview-touch.log
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-touch.log
             grep -q "^PASS " preview-touch.log
@@ -114,6 +114,10 @@ jobs:
             xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_salad.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-salad-$size.log"
             if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-salad-$size.log"; then exit 1; fi
             grep -Fq "PASS finishing completes salad exactly once" "preview-salad-$size.log"
+            # Pass (plate dinner tickets and ring the bell): right/wrong item, early bell, drag onto the plate, cancelled touch, button path, pause, background, cold resume, rotation, layout.
+            xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_pass.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-pass-$size.log"
+            if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-pass-$size.log"; then exit 1; fi
+            grep -Fq "PASS finishing completes pass exactly once" "preview-pass-$size.log"
           done
           # Dish-pit gameplay footage at a human pace, both orientations. The movie writer records the
           # project window size, so a throwaway copy of project.godot sets it per orientation.
@@ -298,9 +302,15 @@ jobs:
               if grep -E "SCRIPT ERROR|Parse Error" "preview-salad-footage-$name.log"; then exit 1; fi
               grep -Eq "SALAD_PACED_SECONDS .* phase=pass salads=1" "preview-salad-footage-$name.log"
               if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/fryer/salad-$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/fryer/salad-$name.mp4" && rm "preview-renders/fryer/salad-$name.avi"; fi
+              sed "s/^window\/size\/window_width_override=.*/window\/size\/window_width_override=$w/;s/^window\/size\/window_height_override=.*/window\/size\/window_height_override=$h/" "$RUNNER_TEMP/project.godot.orig" > "$preview/project.godot"
+              xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 30 --write-movie "$PWD/preview-renders/fryer/pass-$name.avi" --script capture_pass.gd -- "$name" 2>&1 | tee "preview-pass-footage-$name.log"
+              cp "$RUNNER_TEMP/project.godot.orig" "$preview/project.godot"
+              if grep -E "SCRIPT ERROR|Parse Error" "preview-pass-footage-$name.log"; then exit 1; fi
+              grep -Eq "PASS_PACED_SECONDS .* phase=close passes=1" "preview-pass-footage-$name.log"
+              if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/fryer/pass-$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/fryer/pass-$name.mp4" && rm "preview-renders/fryer/pass-$name.avi"; fi
             done
             for size in 390x844 844x390; do
-              for b in bench_salad bench_prep bench_fryer bench_grill bench_sink; do
+              for b in bench_pass bench_salad bench_prep bench_fryer bench_grill bench_sink; do
                 xvfb-run -a timeout 300 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --script $b.gd 2>&1 | grep -E 'mean=' | sed "s/^/$size /" | tee -a preview-renders/fryer/bench.txt
               done
             done

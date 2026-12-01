@@ -302,3 +302,47 @@ Same branch and PR (#245). This is the second of Duff's three instant-station in
 - Stills and footage are in `docs/renders/full-day-preview/salad/`.
 
 CI runs `test_salad.gd` headless and rendered at all three sizes, records salad footage and benches it. The `test` job timeout is now 70 min, since this branch renders five stations at three sizes plus footage.
+
+## Pass minigame: plate dinner tickets and ring the bell (Dec 1)
+
+Same branch and PR (#245). This is the last of the three instant-station increments. With it, **every kitchen station in the full day is interactive**: prep, dish pit, grill, fryer, salad and pass. Only the pass station is new here.
+
+**What it is.** Confirming the Pass opens a short station instead of finishing instantly: two dinner tickets.
+- For each ticket, plate the right sandwich, then the right garnish, from the heat-lamp shelf. Then ring the brass service bell to send it.
+- TABLE 4 is a club with a pickle. TABLE 7 is a melt with slaw.
+- The ticket highlights the next step in gold and ticks off each step as it's done. The bell glows when it's the next step.
+- **Tap the right item, or drag it onto the plate. Then tap the bell.**
+  - A wrong item buzzes and adds nothing ("Wrong plate. Table 4 will riot.").
+  - Ringing the bell before the plate is complete buzzes and sends nothing ("Plate's not done.").
+  - A drag that misses the plate adds nothing, and so does a system-cancelled touch. A drag can never ring the bell.
+- When the bell rings: a bright bell sound, "+1 TABLE 4 SENT", the plate nudges toward the dining room with a green rim, then the next ticket comes up.
+- **Tap-only alternative:** the big button does the next step ("Tap: plate pickle", "Tap: ring the bell"). Nothing can be missed, and each ticket takes 3 taps. E/Space does the same. Large text and high contrast reach it.
+- **Look and sound:** all procedural. Steel pass under amber heat lamps, a plated sandwich cut on the diagonal with the filling showing, garnish at the side, and a brass bell that swings when rung.
+- **Pace:** `capture_pass.gd` (ticket 1 with one wrong item, a tap, a drag and the bell; ticket 2 by the button) prints `PASS_PACED_SECONDS` 8.0 in landscape and 8.3 in portrait.
+
+**Rules (same as the other stations).**
+- The existing `pass` action is the only reward: +90 min and the `sandwich` + `garnish` records. It's applied once on the last ticket via the unchanged `Day.choose("pass")`, then SERVICE DONE holds for a pause-aware 1 s.
+- Interim progress is whole sent tickets (`pass_done`), capped at 1 of 2, saved only in the `pass` phase, with the same clamp, tamper and reject rules.
+- Close/pay is still the fixed Grade A fixture ($72, 8 station records). See the grade proposal on #245.
+
+**Tests.**
+- `test_full_day.gd`: +13 pass rule checks (162 total).
+- New `test_pass.gd`: wrong item, empty-plate bell, right item, missed drag, cancelled touch, drag onto the plate, bell send, the sent beat ignoring taps, ticket progress saved, joystick, button, Step away, reopen, pause, background, cold resume, rotation, long frame, layout and touch sizes (bell included), once-only, reward, and clock out next.
+- `test_day_scene.gd` plays the pass by taps on the full route, so the whole two-pass route test now plays **all six kitchen stations**.
+- Seen failing first: bell rings early → 7 FAIL; any item accepted → 8; done after ticket 1 → 24.
+
+**Local results (Godot 4.7.2):**
+
+| Run | Results |
+|---|---|
+| Rendered, 360×800, 390×844 and 844×390 | `test_pass` 66 at each size |
+| Rendered, 390×844 | `test_day_scene` 347 |
+| Headless | `test_pass` 44, `test_salad` 42, `test_prep` 42, `test_fryer` 57, `test_grill` 55, `test_dish_sink` 45, `test_day_scene` 163, `test_3d` 66, `test_motion` 11 |
+| Rules | `test_full_day` 162 |
+
+Stills and footage are in `docs/renders/full-day-preview/pass/`.
+
+**Still open for WRR-COMPLETION** (Vig's board, Dec 1):
+- Blitzo's actual play of the browser ZIP.
+- Two consecutive in-game days from a fresh save. `test_day_scene` plays one full day, saves and reloads at prep, close and eat, then replays it with uninterrupted vs resumed parity. It does not yet play day 2 straight after day 1.
+- Duff's phone check and the fresh-eyes review on the exact head.
