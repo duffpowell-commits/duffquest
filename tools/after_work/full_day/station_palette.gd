@@ -40,6 +40,9 @@ const KETCHUP := Color("#9a2f1c")
 const GREASE := Color("#8a6a2a")
 const CHEESE := Color("#d08a2a")
 const CHAR := Color("#3a2416")
+# Grill: raw meat (towel/red, lightened) and the fire bed glow (red/amber mix).
+const RAW_MEAT := Color("#b86a5c")
+const EMBER := Color("#b4502c")
 
 static func hc(c: Color, contrast: bool, role := "line") -> Color:
 	if not contrast: return c

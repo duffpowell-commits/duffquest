@@ -141,3 +141,32 @@ Branch `preview/full-day-dish-pit-polish`, starts at dish-pit PR #242 head `082f
 - Perf (llvmpipe, 120 warmed frames, two sequential rounds):
   - Sink open: draws drop 80 → 74 in landscape and 67 → 61 in portrait, since more shapes now share one batch. Primitives are +~700, and mean frame time is 39.8–41.5 ms vs 39.8–40.9 ms before (portrait 33.3–34.1 vs 33.8–35.4), which is noise.
   - Kitchen and apartment: draws and primitives are identical to before. This is a desktop software renderer, not an S26 number.
+
+## Grill minigame (Dec 1)
+
+Branch `ccr-27ed726e-asiij3`, starts at dish-pit polish PR #243 head `160254671e31c34fb68ee84541fc993d99df007b` after its CI passed (test, gitleaks, gate, lock, rule-lock and the dish-polish APK job all green; fresh-eyes still pending there). Only the grill station changed. Movement, walk/apron, the dish pit (`dish_sink.gd` byte-identical, touch geometry identical), pay, energy, rapport, save and day order are untouched, and so is every other station.
+
+**What it is.** Confirming the grill now opens a short grill station instead of finishing instantly: two patties, each place → watch the meter → flip → plate.
+- Place: drag the raw patty from the sheet pan onto the grate. Dropped anywhere else, it slides back.
+- Meter: one big bar over the grill. RAW (dark red), then the gold band (labelled FLIP on side 1, PLATE on side 2), then a hatched char zone. A white pointer rides it; it turns gold, the band flashes and a soft bell rings the moment the band opens. The patty's crust browns in from the edge as it cooks, juice beads up on the raw top just before flip time, and it gets a gold ring while it's ready.
+- Flip: tap the patty. Side 1's sear shows as grill marks after the flip.
+- Plate: drag it onto the bun on the plate; a clink, a little hop and a fading "+1 ON THE PASS" / "+1 CHEF NODDED, PROBABLY".
+- Misses (deliberate or not) are forgiving and never touch the reward: an early flip or early plate buzzes, shakes and says so ("Still raw." / "Pink in the middle. Back on the grate."), and the patty stays on. Leave it past the char zone and it burns: it's tossed and a fresh patty waits on the pan. Flipping inside the char zone still works ("Crispy edges. Chef calls that flavor.").
+- Forgiving tap-only alternative: the full-width button places, flips and plates. Tapped early, the flip/plate is held ("Flip held for the band") and fires the instant the band opens, so it's one tap per step, no timing and no dragging (3 taps a patty). Keyboard E/Space does the same. Large text and high contrast from the pause menu reach the grill (black and white steel, yellow band, hatched char zone, grey-scale patty with a white outline).
+- Feedback is procedural (no assets, nothing paid): worn brushed-steel housing, cast-iron bars with lit tops and ember-lit undersides, a flickering fire bed and embers, rising smoke, grease spits; sizzle loop (louder as it cooks), flip thwap, band bell, miss buzz, plate clink, all quiet. Colours and textures come from `station_palette.gd`; two derived tones were added there (`RAW_MEAT`, `EMBER`), nothing else in the palette changed.
+- Pace: side 1 burns at 10 s and side 2 at 8.5 s, the band is 60–85 % of each. `capture_grill.gd` (patty 1 by drag with one early-flip miss and ~0.4 s reactions, patty 2 by the button) prints `GRILL_PACED_SECONDS`; it lands in the 20–40 s window.
+
+**Reward and safety rules (same as the dish pit).**
+- The existing `grill` action is still the only reward (+60 min, the `temp` station record). It's applied in exactly one place, when the second patty is plated, via the unchanged `Day.choose("grill")`. Phase and choose guards make any repeat a no-op.
+- Interim progress is whole plated patties only (`grill_plated`), capped at 1 of 2, saved in the same isolated preview save only while the phase is `grill`. Tampered, junk or out-of-phase counts are clamped or ignored; a rejected save keeps the live run's progress; older saves without the field load as 0.
+- Step away (top-right) closes with no reward. The patty in play is kept for the session and doesn't cook while the grill is closed. A cold restart keeps plated patties and starts a fresh one.
+- Pause, the Android background notification and Escape freeze and hide the grill (the meter stops) and checkpoint. While it's open the joystick can't move Duff and the clock doesn't run.
+- Rotating mid-patty re-lays out the grill from the patty's stage and keeps progress.
+
+**Tests.**
+- Root model `test_full_day.gd`: 13 new grill rule checks (record/cap/save/resume/tamper/junk/out-of-phase/reject/once/reset).
+- New `test_grill.gd`, real injected `InputEventScreenTouch`/`ScreenDrag` through the GUI: completion by drag + patty tap and by the button alone, deliberate misses (off-grill drop, early flip, early plate, burn), cancel, pause, background, cold resume, rotation, layout, touch sizes, meter size and repeat-completion no-ops.
+- `test_day_scene.gd`: the full two-day route now plays the grill with real taps at the grill stop; uninterrupted vs resumed day parity is still checked.
+- `bench_grill.gd`: perf (same method as `bench_sink.gd`). `capture_grill.gd`: footage.
+
+CI runs `test_grill.gd` headless and rendered at 360×800, 390×844 and 844×390 on every branch that stages the preview. On this branch only it also checks `dish_sink.gd` is byte-identical to `16025467` and its touch geometry dump is identical at all three sizes, records portrait and landscape grill footage plus a perf bench, and packages only `com.duffpowell.duffquest.fulldaypreview.grilltest` ("WRR Full Day Grill Test") with a disposable signing key and its own app data, so it installs beside the earlier previews without overwriting them. No production export, release, itch or pages. Not upgrade-compatible.
