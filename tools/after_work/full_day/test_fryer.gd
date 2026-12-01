@@ -230,6 +230,13 @@ func run() -> void:
 	while s.loop.history.count("fryer") == 0 and Time.get_ticks_msec() < until: await process_frame
 	Engine.time_scale = 1.0
 	check("reward lands at once and FRIES UP stays up a beat",s.loop.state.phase == "salad" and s.fryer_open and f.visible and f.title.text == "FRIES UP")
+	# Pausing during the hold freezes it: the done card is still there after resume, then closes on its own.
+	await tap(s.pause_button)
+	var paused_until := Time.get_ticks_msec() + 1600
+	while Time.get_ticks_msec() < paused_until: await physics_frame
+	check("pause during the hold keeps the station for after resume",s.paused_preview and s.fryer_open and s.station_closing == "fryer")
+	await tap(s.pause_resume); await frames(3)
+	check("resume shows FRIES UP again",not s.paused_preview and s.fryer_open and f.visible and f.title.text == "FRIES UP")
 	until = Time.get_ticks_msec() + 5000
 	while s.fryer_open and Time.get_ticks_msec() < until: await process_frame
 	print("FRYER_TAPS basket2=",taps)
