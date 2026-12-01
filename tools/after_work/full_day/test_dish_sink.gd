@@ -203,6 +203,13 @@ func run() -> void:
 	check("a plain tap on the plate is not a slip",k.misses == base)
 	await carry(k.plate_pos + Vector2(0,-k.radius*.6))
 	check("a real carry that misses the rack is one slip",k.misses == base + 1 and k.step == k.Step.RACK and k.racked == 2)
+	check("a counted slip says so on screen",k.hint.text == k.SLIP_LINE)
+	await frames(2); check("the slip line fits without clipping",k.hint.get_visible_line_count() >= k.hint.get_line_count())
+	if out != "": await snap("sink-07-slip-line")
+	k.set_accessibility(true,false); k.hint.text = k.SLIP_LINE; await frames(3) # the toggle redraws the step hint; measure the slip line itself
+	check("the slip line fits in large text",k.hint.get_visible_line_count() >= k.hint.get_line_count())
+	if out != "": await snap("sink-08-slip-line-large")
+	k.set_accessibility(false,false); await frames(2)
 	# A system-cancelled touch (gesture nav, incoming call) over the rack is not a drop.
 	var cp: Vector2 = k.plate_pos
 	touch(cp,true); await process_frame

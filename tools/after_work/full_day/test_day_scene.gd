@@ -219,6 +219,7 @@ func check_station_marks() -> void:
 func run() -> void:
 	out = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() else ""
 	await new_scene(); s.reset_preview(); await phys(3); await frames(3)
+	check("the 7 AM wake shows the morning window, not the night skyline",s.morning_light and s.window_material.albedo_texture == s.morning_window)
 	check_layout()
 	await tap(s.pause_button); check("pause opens",s.paused_preview and s.pause_sheet.visible)
 	var held: float = s.clock_accum; await phys(10)
@@ -253,6 +254,8 @@ func run() -> void:
 				check("pay and fatigue exactly once",s.loop.state.cash == 80 and s.loop.state.energy == 38 and s.loop.state.shift_pay == 72 and s.loop.state.stations.size() == 8)
 				check("a clean big-button shift grades S from all six stations, pay still fixed",s.loop.state.grade == "S" and s.loop.station_results.size() == 6)
 			if id == "home": check("home and original outfit restored",not s.in_kitchen and not s.actor.has_meta("line_cook_apron"))
+			if id == "home": check("after the late shift the window is night again",not s.morning_light and s.window_material.albedo_texture == s.evening_window)
+			if id == "bed": check("the next morning shows the morning window",s.morning_light and s.window_material.albedo_texture == s.morning_window)
 			if replay_index == 1 and id in ["prep","close","eat"]:
 				await tap(s.save_button); var saved: Dictionary = s.loop.state.duplicate(true); var pos: Vector3 = s.player.position
 				s.queue_free(); await frames(2); await new_scene(); check("resume at "+id,s.loop.state == saved and s.player.position.distance_to(pos)<.12)
@@ -264,6 +267,7 @@ func run() -> void:
 			reference = s.loop.state.duplicate(true); await snap("15-next-morning")
 		else: check("uninterrupted and interrupted UI day identical",reference == s.loop.state)
 		await tap(s.replay); check("replay restores pre-pay wake",s.loop.state.phase == "ready" and s.loop.state.cash == 8 and s.loop.state.shift_pay == 0)
+		check("replay wakes to the morning window",s.morning_light and s.window_material.albedo_texture == s.morning_window)
 	await snap("16-replay")
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(915,412); DisplayServer.window_set_size(root.size); await frames(8); await snap("17-wide-wake")
