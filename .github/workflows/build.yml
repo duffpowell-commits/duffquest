@@ -68,10 +68,10 @@ jobs:
           if ! timeout 600 godot --headless --path "$preview" --import > preview-import.log 2>&1; then
             grep -q "loading_editor_layout" preview-import.log
             test -d "$preview/.godot/imported"
-            ! grep -E "SCRIPT ERROR|Parse Error" preview-import.log
             echo "::warning::preview import exited non-zero during editor shutdown after completing; continuing"
           fi
-          ! grep -E "SCRIPT ERROR|Parse Error" preview-import.log
+          # `! grep` never trips set -e, so fail explicitly on script errors.
+          if grep -E "SCRIPT ERROR|Parse Error" preview-import.log; then exit 1; fi
           # Parse every isolated template in the root where its res:// dependencies actually exist.
           for f in $(git ls-files 'tools/after_work/three_d/*.gd' 'tools/after_work/full_day/*.gd'); do
             staged="$preview/$(basename "$f")"
@@ -100,7 +100,7 @@ jobs:
             grep -Fq "PASS finishing completes wash exactly once" "preview-sink-$size.log"
             # Grill: real touches for completion, deliberate misses, cancel, pause, background, cold resume and layout.
             xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_grill.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-grill-$size.log"
-            ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-grill-$size.log"
+            if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-grill-$size.log"; then exit 1; fi
             grep -Fq "PASS finishing completes grill exactly once" "preview-grill-$size.log"
           done
           # Dish-pit gameplay footage at a human pace, both orientations. The movie writer records the
@@ -175,7 +175,7 @@ jobs:
             if ! timeout 600 godot --headless --path "$base_project" --import > preview-grill-base-import.log 2>&1; then
               grep -q "loading_editor_layout" preview-grill-base-import.log
               test -d "$base_project/.godot/imported"
-              ! grep -E "SCRIPT ERROR|Parse Error" preview-grill-base-import.log
+              if grep -E "SCRIPT ERROR|Parse Error" preview-grill-base-import.log; then exit 1; fi
               echo "::warning::base import exited non-zero during editor shutdown after completing; continuing"
             fi
             for size in 360x800 390x844 844x390; do
@@ -192,7 +192,7 @@ jobs:
               sed "s/^window\/size\/window_width_override=.*/window\/size\/window_width_override=$w/;s/^window\/size\/window_height_override=.*/window\/size\/window_height_override=$h/" "$RUNNER_TEMP/project.godot.orig" > "$preview/project.godot"
               xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 30 --write-movie "$PWD/preview-renders/grill/$name.avi" --script capture_grill.gd -- "$name" 2>&1 | tee "preview-grill-footage-$name.log"
               cp "$RUNNER_TEMP/project.godot.orig" "$preview/project.godot"
-              ! grep -E "SCRIPT ERROR|Parse Error" "preview-grill-footage-$name.log"
+              if grep -E "SCRIPT ERROR|Parse Error" "preview-grill-footage-$name.log"; then exit 1; fi
               grep -Eq "GRILL_PACED_SECONDS .* phase=fryer grills=1" "preview-grill-footage-$name.log"
               if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/grill/$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/grill/$name.mp4" && rm "preview-renders/grill/$name.avi"; fi
             done
