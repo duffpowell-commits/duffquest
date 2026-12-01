@@ -19,6 +19,8 @@ func run() -> void:
 	while not s.active: await physics_frame
 	# Kitchen overview at the first station spot (camera follows Duff).
 	s.jump_to("prep"); await frames(40); await shot(out, tag, "kitchen")
+	s.jump_to("grill"); await frames(40); await shot(out, tag, "kitchen_grill")
+	s.jump_to("pass"); await frames(40); await shot(out, tag, "kitchen_pass")
 	for id in ["prep", "wash", "grill", "fryer", "salad", "pass"]:
 		s.jump_to(id); await frames(20)
 		s.call("open_" + ("sink" if id == "wash" else id)); await frames(90)

@@ -17,6 +17,18 @@ Built by `art/make_food.py` (Pillow, deterministic, free):
 Used in: pass (6 bins, plate, drag ghost), cold orders/salad (6 pans, bowl greens + topping), cold prep (tub contents).
 Grill patty and fryer fries already use the procedural textures in `station_palette.gd`; unchanged in this batch.
 
+## Kitchen surfaces and light (batch 2)
+`kitchen_dress.gd` runs once, right after the pinned builder's `lighting()` (one asserted line patched into the
+disposable staged copy by `prepare_full_day.sh`). It only retunes existing materials and lamps in place:
+- Floor: quarry-tile texture (worn face, bevelled edge, grout shadow, scuffs, chips, grease bloom), world-space
+  triplanar at 0.5 m per tile so it lines up with the builder's grid. Cream and red keep their hues.
+- Steel deeper and warmer with a bit more sheen (the handoff called it too bright); dark rubber/black a touch deeper.
+- Plaster: soft stains. Glazed tile and plates catch the lamps.
+- The three heat lamps: a little stronger and longer. No lights, meshes, transforms or colliders added.
+Measured in the staged project (`audit_day.gd`, 844x390, llvmpipe): kitchen draws 57 and primitives 64503 before
+and after. Mean frame time across three runs: before 35.1-40.1 ms, after 39.7-40.8 ms. That is within software-renderer
+noise, but it may be a real 1-3 ms. Not a phone benchmark.
+
 ## Evidence
 `art/art_shots.gd` renders the same views in any staged project:
 ```sh
@@ -24,4 +36,4 @@ bash tools/after_work/prepare_full_day.sh /abs/new/dir && godot --headless --pat
 cp tools/after_work/full_day/art/art_shots.gd /abs/new/dir/
 xvfb-run -a godot --path /abs/new/dir --rendering-driver opengl3 --audio-driver Dummy --resolution 390x844 --script art_shots.gd -- /out after
 ```
-Before/after sheets (390x844, 844x390, 360x800) and the Gemini sheet: `docs/renders/wrr_art/`.
+Before/after sheets (390x844, 844x390, 360x800), `kitchen_before_after.png`, `kitchen_zoom_before_after.png` and the Gemini sheet: `docs/renders/wrr_art/`.

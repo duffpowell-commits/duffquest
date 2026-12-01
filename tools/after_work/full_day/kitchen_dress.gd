@@ -1,0 +1,99 @@
+extends RefCounted
+## WRR art lane: kitchen surfaces and light, applied to the staged kitchen (pinned 24499b58 builder) right after
+## it builds. Draw-only: retunes existing materials and lights in place. No meshes, transforms, colliders or
+## new lights are added, so geometry, collisions and the draw count stay the same.
+## Staged by prepare_full_day.sh, which adds one call after lighting() in the disposable kitchen copy.
+
+const TILE_CREAM := Color("#c9ab83")
+const TILE_RED := Color("#803e35")
+const PLASTER := Color("#807267")
+
+static func apply(kitchen: Node3D) -> void:
+	var mats := {}
+	for n in kitchen.find_children("*", "MeshInstance3D", true, false):
+		var m = (n as MeshInstance3D).material_override
+		if m is StandardMaterial3D: mats[m] = true
+	for m in mats:
+		var c: Color = m.albedo_color
+		if c.is_equal_approx(TILE_CREAM): floor_tile(m, 1, Color("#d4b98f"))
+		elif c.is_equal_approx(TILE_RED): floor_tile(m, 2, Color("#8a3b31"))
+		elif c.is_equal_approx(PLASTER): plaster(m)
+	# Steel: the handoff called it too bright and stylized. Deeper, warmer, a touch more metal and sheen.
+	var steel: StandardMaterial3D = kitchen.get("steel")
+	if steel:
+		steel.albedo_color = Color("#9a938d"); steel.metallic = .32; steel.metallic_specular = .62
+	var dark: StandardMaterial3D = kitchen.get("dark")
+	if dark: dark.albedo_color = Color("#202427"); dark.roughness = .9
+	var ivory: StandardMaterial3D = kitchen.get("ivory")
+	if ivory: ivory.metallic_specular = .6 # glazed tile and plates catch the lamps
+	# Heat-lamp warmth: same three lamps, a little stronger and longer, so the line pools warm against the cool fill.
+	for l in kitchen.find_children("*", "OmniLight3D", true, false):
+		var lamp := l as OmniLight3D
+		if lamp.light_color.is_equal_approx(Color("#ffc381")):
+			lamp.light_energy = 1.75; lamp.omni_range = 4.6; lamp.omni_attenuation = 1.2
+
+static func _grey(v: float) -> Color: return Color(v, v, v)
+
+## Quarry tile: worn face, darker bevelled edge and grout shadow, scuffs and chips. 2x2 tiles per texture so
+## neighbours differ; world-space triplanar at 0.5 m per tile, lined up with the builder's 0.5 m grid.
+static func floor_tile(m: StandardMaterial3D, seed_value: int, base: Color) -> void:
+	var size := 256; var cell := size / 2
+	var rng := RandomNumberGenerator.new(); rng.seed = 700 + seed_value
+	var noise := FastNoiseLite.new(); noise.seed = 700 + seed_value; noise.frequency = .02
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rough := Image.create(size, size, false, Image.FORMAT_L8)
+	for y in size:
+		for x in size:
+			var lx := x % cell; var ly := y % cell
+			var edge := minf(minf(lx, cell - 1 - lx), minf(ly, cell - 1 - ly))
+			var bevel := clampf(edge / 9.0, 0.0, 1.0)
+			var n := noise.get_noise_2d(x, y)
+			var v := .86 + n * .08 + rng.randf_range(-.025, .025)
+			v *= lerpf(.62, 1.0, bevel * bevel)
+			if edge < 1.5: v *= .55 # grout shadow
+			img.set_pixel(x, y, _grey(clampf(v, 0.0, 1.0)))
+			rough.set_pixel(x, y, _grey(clampf(.6 + (1.0 - bevel) * .3 - n * .1, 0.0, 1.0)))
+	# Scuffs (shoe drags), a few chips and a grease bloom per tile.
+	for t in 4:
+		var o := Vector2i((t % 2) * cell, (t / 2) * cell)
+		for s in rng.randi_range(4, 8):
+			var p := Vector2(rng.randf_range(12, cell - 12), rng.randf_range(12, cell - 12)); var a := rng.randf_range(-.4, .4)
+			for k in rng.randi_range(10, 34):
+				var q := p + Vector2(cos(a), sin(a)) * k
+				if q.x > 6 and q.y > 6 and q.x < cell - 6 and q.y < cell - 6:
+					var px := o + Vector2i(q)
+					img.set_pixel(px.x, px.y, img.get_pixel(px.x, px.y).darkened(.16))
+		for s in rng.randi_range(1, 3):
+			var c := Vector2i(rng.randi_range(3, 8) if rng.randf() < .5 else rng.randi_range(cell - 9, cell - 4), rng.randi_range(8, cell - 8))
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var px := o + c + Vector2i(dx, dy); img.set_pixel(px.x, px.y, img.get_pixel(px.x, px.y).darkened(.3))
+		var g := Vector2(rng.randf_range(30, cell - 30), rng.randf_range(30, cell - 30)); var gr := rng.randf_range(14, 26)
+		for dy in range(-int(gr), int(gr)):
+			for dx in range(-int(gr), int(gr)):
+				var d := Vector2(dx, dy).length() / gr
+				if d < 1.0:
+					var px := o + Vector2i(g) + Vector2i(dx, dy)
+					img.set_pixel(px.x, px.y, img.get_pixel(px.x, px.y).darkened(.1 * (1.0 - d)))
+					rough.set_pixel(px.x, px.y, _grey(rough.get_pixel(px.x, px.y).r * (.7 + .3 * d)))
+	img.generate_mipmaps(); rough.generate_mipmaps()
+	m.albedo_color = base
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness_texture = ImageTexture.create_from_image(rough); m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.roughness = 1.0
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(1, 1, 1)
+	m.uv1_offset = Vector3.ZERO
+
+## Back-of-house plaster: cooler, with a grease line at counter height and soft water stains.
+static func plaster(m: StandardMaterial3D) -> void:
+	var size := 128
+	var noise := FastNoiseLite.new(); noise.seed = 811; noise.frequency = .05
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	for y in size:
+		for x in size:
+			var n := noise.get_noise_2d(x, y); var fine := noise.get_noise_2d(x * 6.0, y * 6.0)
+			img.set_pixel(x, y, _grey(clampf(.9 + n * .07 + fine * .03 - smoothstep(.25, .6, n) * .08, 0.0, 1.0)))
+	img.generate_mipmaps()
+	m.albedo_color = Color("#7a6f68")
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.6, .6, .6)
