@@ -51,6 +51,7 @@ func open_at_grill() -> void:
 	check("grill prompt visible",s.prompt.visible and s.prompt.text == "Use Grill")
 	await tap(s.prompt); check("grill card opens",s.pending == "grill" and s.card.visible)
 	await tap(s.confirm); await frames(3)
+	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
 	for i in 60:

@@ -46,6 +46,7 @@ func open_at_pass() -> void:
 	check("pass prompt visible",s.prompt.visible and s.prompt.text == "Use Pass")
 	await tap(s.prompt); check("pass card opens",s.pending == "pass" and s.card.visible)
 	await tap(s.confirm); await frames(3)
+	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
 	var until := Time.get_ticks_msec() + 20000
@@ -187,4 +188,50 @@ func run() -> void:
 	check("jump gives exactly what playing there gives",s.loop.state == direct.state)
 	s.queue_free(); await frames(2); await new_scene()
 	check("jumped day resumes at the pass",s.loop.state.phase == "pass" and s.loop.history.size() == 7)
+	# The opening tap is shielded: a tap on an item right as the station opens is never a miss or an add.
+	s.player.position = s.DAY_SPOTS.pass[1]; await physics_frame; s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
+	await tap(s.prompt); await tap(s.confirm)
+	k = s.pass_ui
+	check("station input is shielded right after it opens",s.pass_open and s.station_shield > 0.0 and s.shield.visible)
+	var m0: int = k.misses
+	await tap_bin(1); await tap_bin(0)
+	check("a tap during the shield is neither a miss nor an add",k.misses == m0 and k.added.is_empty())
+	while s.station_shield > 0.0: await physics_frame
+	check("the shield lifts on its own",not s.shield.visible)
+	# Ticket 2's miss line names Table 7 (it used to always say Table 4).
+	var t1_until := Time.get_ticks_msec() + 20000
+	while k.bowl == 0 and Time.get_ticks_msec() < t1_until:
+		if k.settle <= 0.0: await tap(k.tap_button)
+		else: await process_frame
+	var hints: Array = []
+	for i in 2:
+		await tap_bin(1); hints.append(k.hint.text)
+	check("ticket 2's miss line names Table 7, never Table 4",k.ticket().name == "TABLE 7" and hints.any(func(h): return h.contains("Table 7")) and not hints.any(func(h): return h.contains("Table 4")))
+	# Clock-out card: the rapport cost is shown, and a shortcut day says so (and keeps saying so after a reload).
+	check("jump to clock-out",s.jump_to("close") and s.loop.shortcut and s.loop.state.phase == "close")
+	s.queue_free(); await frames(2); await new_scene()
+	check("the shortcut mark survives a reload",s.loop.shortcut and s.loop.state.phase == "close")
+	s.player.position = s.DAY_SPOTS.close[1]; await physics_frame; s.nearest = s.nearest_spot(); s.open_prompt(); await frames(2)
+	check("clock-out card shows the rapport cost and the shortcut note",s.card_body.text.contains("-5 rapport") and s.card_body.text.contains("Review shortcut"))
+	s.close_prompt(); await frames(2)
+	# After clock-out the service door is reachable by touch: walk there with the joystick from the pass.
+	check("jump to the service door step",s.jump_to("home") and s.loop.state.phase == "home")
+	s.player.position = s.DAY_SPOTS.close[1]; await frames(5)
+	var walk_origin := Vector2(80,s.hud.size.y-80)
+	var we := InputEventScreenTouch.new(); we.index = 1; we.pressed = true; we.position = root.get_final_transform()*walk_origin; Input.parse_input_event(we); Input.flush_buffered_events()
+	var walk_until := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < walk_until:
+		var door: Vector3 = s.DAY_SPOTS.home[1]; var to_door := Vector2(door.x-s.player.position.x,door.z-s.player.position.z)
+		if to_door.length() < .12: break
+		var wg := InputEventScreenDrag.new(); wg.index = 1; wg.position = root.get_final_transform()*(walk_origin+to_door.normalized()*58); Input.parse_input_event(wg); Input.flush_buffered_events(); await physics_frame
+	we.pressed = false; Input.parse_input_event(we); Input.flush_buffered_events(); await frames(5)
+	s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
+	check("joystick walk from the pass reaches the service door",s.prompt.visible and s.prompt.text == "Use Service door")
+	check("jump to the evening",s.jump_to("evening") and s.loop.state.phase == "evening" and not s.in_kitchen)
+	check("jump never goes past the evening or to unknown places",not s.jump_to("bed") and not s.jump_to("ready"))
+	# Tab switch on web pauses (focus-out); phones keep their own OS pause path.
+	s.pause_on_focus_loss = true
+	s.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT); await frames(2)
+	check("focus loss pauses when enabled (web tab switch)",s.paused_preview)
+	await tap(s.pause_resume); await frames(2)
 	s.reset_preview(); quit(1 if fails else 0)

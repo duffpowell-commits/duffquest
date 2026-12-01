@@ -354,7 +354,7 @@ All of these go in one commit, so there's one CI run and one re-review.
   - Fix in `day.gd`: on web only, every save is also mirrored to `localStorage`, which writes synchronously, under `wrr_full_day:<path>`. `resume()` restores the mirror when it's newer than the file (by `saved_ms`). `reset()` clears it.
   - Re-tested on a rebuilt web export: the 50 ms reload now keeps 7:30 AM. Phone builds are unaffected (`OS.has_feature("web")` guard).
   - This predates the PR: every station's progress used the same path.
-- **Salad and pass: Step away during the 0.7 s UP/SENT beat kept nothing.** The finished bowl or ticket is now kept, like prep keeps a lined-up shelf (`keep` no longer requires an unfinished round). New checks "reopening keeps the finished bowl" and "reopening keeps the sent ticket". The salad check failed on `cdbe1b9`; the pass one was confirmed the same way.
+- **Salad and pass: Step away during the 0.7 s UP/SENT beat kept nothing.** The finished bowl or ticket is now kept, like prep keeps a lined-up shelf (`keep` no longer requires an unfinished round). New checks "reopening keeps the finished bowl" and "reopening keeps the sent ticket". The salad check failed on `cdbe1b9`. The pass check could not run against `cdbe1b9` (the new test uses new helpers), but the fresh-eyes re-review restored the old keep condition as a mutation and got 20 FAIL in `test_pass`.
 - **Pass miss line:** "Wrong plate. Table 4 will riot." now names the ticket in hand (`wrong_lines()`), so Table 7 says Table 7.
 - **HOW-TO-PLAY.txt** in the web ZIP lists all six stations and the review shortcut.
 - **Review shortcut (Blitzo's item 4):** `index.html?station=pass` (also `prep`, `wash`, `grill`, `fryer`, `salad`, `close`) starts a fresh day at that station.
@@ -366,3 +366,22 @@ All of these go in one commit, so there's one CI run and one re-review.
   - Rendered `test_salad` 68 and `test_pass` 74 at all three sizes. `test_day_scene` passes every gameplay check at 390×844.
   - Headless: salad 46, pass 52, prep 42, fryer 57, grill 55, dish pit 45, day scene 163, 3d 66, motion 11.
   - `test_full_day` 162.
+
+### Reliability batch after Blitzo's play of build 1355 (Dec 1)
+In one commit. Performance grading (approved by Duff, 16:42 UTC via Vig) comes separately, with its own review.
+- **Opening tap shielded.** For 0.3 s after any station opens, a full-screen shield (`StationShield` in `day_scene.gd`, `STATION_SHIELD`) swallows touches, and E/Space are ignored. The tap that opened the station, or a lagged double tap, can never land on a bin, plate or tub. This matters because misses are about to count toward the grade.
+  - Checked in `test_pass.gd`: a tap during the shield is neither a miss nor an add, and the shield lifts on its own.
+  - The station tests wait out the shield after Confirm, as a real next tap would.
+  - Seen failing: a zero-length shield gave 39 FAIL.
+- **`?station=` is one-shot.** After jumping, the page URL drops the parameter (`history.replaceState`), so a reload resumes the day instead of starting another. Checked in Chromium.
+- **New shortcut stops:** `home` (the Service door after clock-out) and `evening`.
+- **Shortcut days are marked.** A shortcut day sets `Day.shortcut`, which is saved and survives a reload. The clock-out card then says "Review shortcut: earlier stations auto-completed."
+- **Clock-out card shows the rapport cost** ("-5 rapport (late night)"). It was always applied (`day.gd` close action) but never shown.
+- **The Service door is reachable by touch.** `test_pass.gd` walks there with the joystick from the pass after clock-out (about 7 s) and gets "Use Service door". Blitzo's trouble reaching it was input lag on that box.
+- **Reset, then an instant reload, on web:** `reset()` leaves a dated "cleared" marker in the localStorage mirror instead of removing it. A file older than that marker is dropped on resume, so the old day can't come back while the async IndexedDB delete is still pending. Checked in Chromium: Restart, then a reload 50 ms later, gave a fresh 7:00 AM.
+- **Tab switch pauses on web.** `NOTIFICATION_APPLICATION_FOCUS_OUT` pauses the preview when `pause_on_focus_loss` is set, which is on for web builds only, since phones already pause through the OS. Checked in `test_pass.gd`.
+- **The Table 7 miss line is now tested.** Two wrong items on ticket 2 must name Table 7 and never Table 4.
+- **Seen failing** (deliberate breaks):
+  - Removing the rapport text failed the card check.
+  - Removing the focus-out line failed the tab-pause check.
+  - A whitelist without `home` failed the jump, walk and evening checks.

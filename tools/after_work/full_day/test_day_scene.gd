@@ -69,6 +69,7 @@ func action(id: String, capture_name := "") -> bool:
 	if capture_name != "": await snap(capture_name)
 	if s.confirm.disabled: await tap(s.cancel); return false
 	await tap(s.confirm)
+	while s.station_shield > 0.0: await phys(1)
 	if id == "wash": return await play_sink(capture_name)
 	if id == "grill": return await play_grill(capture_name)
 	if id == "fryer": return await play_fryer(capture_name)

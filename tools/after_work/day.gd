@@ -33,6 +33,8 @@ var salad_done := 0
 ## Pass minigame: tickets sent before the single pass reward. Never the reward itself.
 const PASS_TICKETS := 2
 var pass_done := 0
+## True when the day was started by the web review shortcut (?station=); shown on the close card.
+var shortcut := false
 const STATION_BATCHES := {"prep":["quiz"],"wash":["prep"],"grill":["temp"],"fryer":["pickles","fryer"],"salad":["salad"],"pass":["sandwich","garnish"]}
 func opening() -> Dictionary:
 	var result := super.opening()
@@ -120,6 +122,7 @@ func save(path: String = SAVE, position = null, fraction := 0.0) -> bool:
 	if state.phase == "prep" and prep_done > 0: payload["prep_done"] = prep_done
 	if state.phase == "salad" and salad_done > 0: payload["salad_done"] = salad_done
 	if state.phase == "pass" and pass_done > 0: payload["pass_done"] = pass_done
+	if shortcut: payload["shortcut"] = true
 	payload["saved_ms"] = int(Time.get_unix_time_from_system() * 1000.0)
 	if not SaveGame.write(payload, path): return false
 	_mirror_write(path, payload)
@@ -132,9 +135,12 @@ static func _web() -> bool: return OS.has_feature("web")
 func _mirror_write(path: String, payload: Dictionary) -> void:
 	if not _web(): return
 	JavaScriptBridge.eval("try{localStorage.setItem(%s,%s)}catch(e){}" % [JSON.stringify(WEB_MIRROR + path), JSON.stringify(JSON.stringify(payload))], true)
+## Reset leaves a dated "cleared" marker rather than nothing: the IndexedDB delete is async too, so an
+## instant reload could otherwise bring the old day back from the file.
 func _mirror_clear(path: String) -> void:
 	if not _web(): return
-	JavaScriptBridge.eval("try{localStorage.removeItem(%s)}catch(e){}" % JSON.stringify(WEB_MIRROR + path), true)
+	var marker := JSON.stringify({"cleared": true, "saved_ms": int(Time.get_unix_time_from_system() * 1000.0)})
+	JavaScriptBridge.eval("try{localStorage.setItem(%s,%s)}catch(e){}" % [JSON.stringify(WEB_MIRROR + path), JSON.stringify(marker)], true)
 ## If the localStorage copy is newer than the file (the IndexedDB flush didn't finish), put it back first.
 func _mirror_restore(path: String) -> void:
 	if not _web(): return
@@ -143,6 +149,10 @@ func _mirror_restore(path: String) -> void:
 	var mirrored = JSON.parse_string(raw)
 	if not mirrored is Dictionary: return
 	var file := SaveGame.read(path)
+	if mirrored.get("cleared", false) == true:
+		# A reset newer than the file wins: drop the stale file so the day starts fresh.
+		if not file.is_empty() and float(mirrored.get("saved_ms", 0)) > float(file.get("saved_ms", 0)): SaveGame.erase(path)
+		return
 	if file.is_empty() or float(mirrored.get("saved_ms", 0)) > float(file.get("saved_ms", 0)):
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f: f.store_string(raw); f.close()
@@ -152,6 +162,7 @@ func resume(path: String = SAVE) -> bool:
 	# A rejected save restores the live run, including its interim station progress.
 	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; pass_done = prior_pass; return false
 	wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0
+	shortcut = SaveGame.read(path).get("shortcut", false) == true
 	if state.phase == "pass":
 		var sent = SaveGame.read(path).get("pass_done", 0)
 		if (sent is int or sent is float) and is_finite(float(sent)): pass_done = clampi(int(sent),0,PASS_TICKETS-1)
@@ -174,4 +185,4 @@ func resume(path: String = SAVE) -> bool:
 func reset(path: String = SAVE) -> void:
 	super.reset(path)
 	if _safe(path): _mirror_clear(path)
-	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0
+	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0; shortcut = false

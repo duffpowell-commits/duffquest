@@ -783,7 +783,7 @@ jobs:
           for f in index.html index.js index.wasm index.pck; do test -s "$out/site/$f"; done
           (cd "$out/site" && zip -qr ../wrr-full-day-preview-web.zip .)
           printf '%s\n' "$GITHUB_SHA" > "$out/source-commit.txt"
-          printf '%s\n' 'Isolated full-day preview: every kitchen station is interactive (prep, dish pit, grill, fryer, salad, pass). Unzip and serve the folder over http (e.g. python3 -m http.server), then open index.html. Review shortcut: index.html?station=pass (or prep, wash, grill, fryer, salad, close) starts a fresh day at that station. Not the live game; no saves shared with it.' > "$out/HOW-TO-PLAY.txt"
+          printf '%s\n' 'Isolated full-day preview: every kitchen station is interactive (prep, dish pit, grill, fryer, salad, pass). Unzip and serve the folder over http (e.g. python3 -m http.server), then open index.html. Review shortcut: index.html?station=pass (or prep, wash, grill, fryer, salad, close, home, evening) starts a fresh day at that station once; the address then drops the parameter, so reloading keeps your progress. Not the live game; no saves shared with it.' > "$out/HOW-TO-PLAY.txt"
           (cd "$out" && sha256sum wrr-full-day-preview-web.zip > SHA256SUMS)
           rm -rf "$out/site"
       - uses: actions/upload-artifact@v4

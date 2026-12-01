@@ -46,6 +46,7 @@ func open_at_salad() -> void:
 	check("salad prompt visible",s.prompt.visible and s.prompt.text == "Use Cold orders")
 	await tap(s.prompt); check("salad card opens",s.pending == "salad" and s.card.visible)
 	await tap(s.confirm); await frames(3)
+	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
 	var until := Time.get_ticks_msec() + 20000

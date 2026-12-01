@@ -51,6 +51,13 @@ var pass_open := false
 ## After the last item, a station stays up this long so its done card (RACK FULL / ORDER UP / FRIES UP)
 ## shows. The reward is applied and saved at once; only the close waits.
 const STATION_HOLD := 1.0
+## Right after a station opens, input is shielded this long so the tap that opened it (or a lagged double
+## tap) can never land on a bin, plate or tub underneath. Matters once misses count toward the grade.
+const STATION_SHIELD := .3
+var station_shield := 0.0
+var shield: Control
+## Tab switches pause stations on web (no APPLICATION_PAUSED there); off on phones, where the OS pauses.
+var pause_on_focus_loss := OS.has_feature("web")
 var station_closing := ""
 var station_hold_left := 0.0 # counts down only while unpaused, so a pause never eats the done card
 func _ready() -> void:
@@ -67,18 +74,22 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		# Review shortcut for the isolated web preview: ?station=pass starts a fresh day at that station.
 		var want = JavaScriptBridge.eval("new URLSearchParams(location.search).get('station')||''", true)
-		if want is String and want != "": jump_to(want)
+		if want is String and want != "":
+			jump_to(want)
+			# One-shot: drop the parameter so a reload resumes this day instead of starting another.
+			JavaScriptBridge.eval("history.replaceState(null,'',location.pathname)", true)
 ## Dev/review shortcut (web ?station=<id>): a fresh day with every earlier action done, Duff at the station.
 ## Uses only the normal Day.choose path, so rewards are exactly what playing up to that point gives.
-const JUMP_STATIONS := ["prep","wash","grill","fryer","salad","pass","close"]
+const JUMP_STATIONS := ["prep","wash","grill","fryer","salad","pass","close","home","evening"]
 func jump_to(id: String) -> bool:
 	if not id in JUMP_STATIONS: return false
 	reset_preview()
 	for step in Day.ORDER:
 		if step == id: break
 		if not loop.choose(step): return false
-	sync_zone(); player.position = DAY_SPOTS[id][1]; checkpoint()
-	status = "Review shortcut: fresh day at %s." % DAY_SPOTS[id][0]; refresh()
+	loop.shortcut = true
+	sync_zone(); player.position = DAY_SPOTS[id][1] if DAY_SPOTS.has(id) else WAKE; checkpoint()
+	status = "Review shortcut: fresh day at %s." % (DAY_SPOTS[id][0] if DAY_SPOTS.has(id) else "home, evening"); refresh()
 	return true
 func kitchen_phase() -> bool: return loop.state.phase in ["prep","wash","grill","fryer","salad","pass","close","home"]
 func active_spots() -> Dictionary:
@@ -146,6 +157,9 @@ func update_camera() -> void:
 	camera.position = at; camera.look_at(target)
 	camera_player = player.position
 func _physics_process(delta: float) -> void:
+	if station_shield > 0.0:
+		station_shield -= delta
+		if station_shield <= 0.0: station_shield = 0.0; shield.hide()
 	if station_closing != "" and not paused_preview:
 		station_hold_left -= delta
 		if station_hold_left <= 0.0: close_station(station_closing)
@@ -167,32 +181,32 @@ func _input(e: InputEvent) -> void:
 		# Touches go to the sink's own GUI; the joystick never steals them.
 		if e is InputEventKey and e.pressed and not e.echo:
 			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
-			elif e.physical_keycode in [KEY_E, KEY_SPACE]: sink.tap()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE] and station_shield <= 0.0: sink.tap()
 		return
 	if grill_open:
 		if e is InputEventKey and e.pressed and not e.echo:
 			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
-			elif e.physical_keycode in [KEY_E, KEY_SPACE]: grill.tap()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE] and station_shield <= 0.0: grill.tap()
 		return
 	if fryer_open:
 		if e is InputEventKey and e.pressed and not e.echo:
 			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
-			elif e.physical_keycode in [KEY_E, KEY_SPACE]: fryer.tap()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE] and station_shield <= 0.0: fryer.tap()
 		return
 	if prep_open:
 		if e is InputEventKey and e.pressed and not e.echo:
 			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
-			elif e.physical_keycode in [KEY_E, KEY_SPACE]: prep.tap()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE] and station_shield <= 0.0: prep.tap()
 		return
 	if salad_open:
 		if e is InputEventKey and e.pressed and not e.echo:
 			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
-			elif e.physical_keycode in [KEY_E, KEY_SPACE]: salad.tap()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE] and station_shield <= 0.0: salad.tap()
 		return
 	if pass_open:
 		if e is InputEventKey and e.pressed and not e.echo:
 			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
-			elif e.physical_keycode in [KEY_E, KEY_SPACE]: pass_ui.tap()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE] and station_shield <= 0.0: pass_ui.tap()
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE and pending.is_empty():
 		toggle_pause(); return
@@ -200,6 +214,7 @@ func _input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	super._notification(what)
 	if active and what == NOTIFICATION_APPLICATION_PAUSED and not paused_preview and not loop.state.finished: toggle_pause()
+	if active and pause_on_focus_loss and what == NOTIFICATION_APPLICATION_FOCUS_OUT and not paused_preview and not loop.state.finished: toggle_pause()
 func toggle_pause() -> void:
 	if not paused_preview and (not active or loop.state.finished): return
 	paused_preview = not paused_preview
@@ -226,6 +241,7 @@ func build_hud() -> void:
 	salad.progressed.connect(salad_progress); salad.finished.connect(salad_finished); salad.cancelled.connect(salad_cancelled)
 	pass_ui = PassStation.new(); pass_ui.name = "PassStation"; hud.add_child(pass_ui)
 	pass_ui.progressed.connect(pass_progress); pass_ui.finished.connect(pass_finished); pass_ui.cancelled.connect(pass_cancelled)
+	shield = Control.new(); shield.name = "StationShield"; shield.mouse_filter = Control.MOUSE_FILTER_STOP; shield.set_anchors_preset(Control.PRESET_FULL_RECT); shield.hide(); hud.add_child(shield)
 	pause_button = button("Pause",toggle_pause); hud.add_child(pause_button)
 	pause_sheet = create_sheet(); var v := VBoxContainer.new(); pause_sheet.add_child(v)
 	v.add_theme_constant_override("separation",10)
@@ -340,12 +356,15 @@ func update_card() -> void:
 		var sent: int = loop.pass_done
 		card_body.text = "90 min   |   $0\nPlate and send %d dinner tickets.\n%s" % [PassStation.BOWLS,"%d sent. Pick up where you left off." % sent if sent else "Tap or drag plates, ring the bell, or tap the big button."]
 		confirm.text = "Keep sending" if sent else "Work the pass"
-	if pending == "close": card_body.text = "8 station records  |  Grade A\n+$72 pay  |  -20 energy\nClock out once. No meal refill in this fixture."; confirm.text = "Collect pay"
+	if pending == "close":
+		card_body.text = "8 station records  |  Grade A\n+$72 pay  |  -20 energy  |  -5 rapport (late night)\nClock out once. No meal refill in this fixture."
+		if loop.shortcut: card_body.text += "\nReview shortcut: earlier stations auto-completed."
+		confirm.text = "Collect pay"
 func open_sink() -> void:
 	if sink_open or loop.state.phase != "wash" or loop.state.finished: return
 	sink_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(PI/2) # Face the sink basin (west of the spot).
-	sink.set_accessibility(large_text,high_contrast); sink.begin(loop.wash_racked)
+	station_shield = STATION_SHIELD; shield.show(); sink.set_accessibility(large_text,high_contrast); sink.begin(loop.wash_racked)
 	status = ""; refresh()
 func sink_progress(racked: int) -> void:
 	if sink_open and loop.record_wash_progress(racked): checkpoint(); status = sink.hint.text
@@ -362,7 +381,7 @@ func open_grill() -> void:
 	if grill_open or sink_open or loop.state.phase != "grill" or loop.state.finished: return
 	grill_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0) # Face the grill (north of the spot).
-	grill.set_accessibility(large_text,high_contrast); grill.begin(loop.grill_plated)
+	station_shield = STATION_SHIELD; shield.show(); grill.set_accessibility(large_text,high_contrast); grill.begin(loop.grill_plated)
 	status = ""; refresh()
 func grill_progress(done: int) -> void:
 	if grill_open and loop.record_grill_progress(done): checkpoint(); status = grill.hint.text
@@ -379,7 +398,7 @@ func open_pass() -> void:
 	if pass_open or salad_open or prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "pass" or loop.state.finished: return
 	pass_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	pass_ui.set_accessibility(large_text,high_contrast); pass_ui.begin(loop.pass_done)
+	station_shield = STATION_SHIELD; shield.show(); pass_ui.set_accessibility(large_text,high_contrast); pass_ui.begin(loop.pass_done)
 	status = ""; refresh()
 func pass_progress(done: int) -> void:
 	if pass_open and loop.record_pass_progress(done): checkpoint(); status = pass_ui.hint.text
@@ -396,7 +415,7 @@ func open_salad() -> void:
 	if salad_open or prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "salad" or loop.state.finished: return
 	salad_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	salad.set_accessibility(large_text,high_contrast); salad.begin(loop.salad_done)
+	station_shield = STATION_SHIELD; shield.show(); salad.set_accessibility(large_text,high_contrast); salad.begin(loop.salad_done)
 	status = ""; refresh()
 func salad_progress(done: int) -> void:
 	if salad_open and loop.record_salad_progress(done): checkpoint(); status = salad.hint.text
@@ -413,7 +432,7 @@ func open_prep() -> void:
 	if prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "prep" or loop.state.finished: return
 	prep_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	prep.set_accessibility(large_text,high_contrast); prep.begin(loop.prep_done)
+	station_shield = STATION_SHIELD; shield.show(); prep.set_accessibility(large_text,high_contrast); prep.begin(loop.prep_done)
 	status = ""; refresh()
 func prep_progress(done: int) -> void:
 	if prep_open and loop.record_prep_progress(done): checkpoint(); status = prep.hint.text
@@ -430,7 +449,7 @@ func open_fryer() -> void:
 	if fryer_open or grill_open or sink_open or loop.state.phase != "fryer" or loop.state.finished: return
 	fryer_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0) # Face the fryer (north of the spot).
-	fryer.set_accessibility(large_text,high_contrast); fryer.begin(loop.fryer_plated)
+	station_shield = STATION_SHIELD; shield.show(); fryer.set_accessibility(large_text,high_contrast); fryer.begin(loop.fryer_plated)
 	status = ""; refresh()
 func fryer_progress(done: int) -> void:
 	if fryer_open and loop.record_fryer_progress(done): checkpoint(); status = fryer.hint.text
@@ -457,6 +476,7 @@ func close_station(id: String) -> void:
 	refresh()
 func reset_preview() -> void:
 	station_closing = ""
+	station_shield = 0.0; if shield: shield.hide()
 	if sink_open: sink_open = false; sink.close()
 	if grill_open: grill_open = false; grill.close()
 	if fryer_open: fryer_open = false; fryer.close()
