@@ -184,6 +184,38 @@ func check_finished_pause() -> void:
 		check("journal scroll reaches lower text",s.journal_scroll.scroll_vertical > 0 and s.replay.is_visible_in_tree())
 	else: check("journal content fits without scrolling",s.journal_text.size.y <= s.journal_scroll.size.y + 1)
 	if s.paused_preview: s.toggle_pause() # Restore fixture so the rest of the suite can run red.
+## Station mistakes belong to one day: a dirty day must not carry into Replay, and a cold reload mid-station keeps them.
+func check_station_marks() -> void:
+	s.grill.misses = 3; s.grill.burns = 1; s.sink.misses = 2 # left over from a dirty day before the replay
+	for id in ["ready","travel","prep"]:
+		await phys(2); setup_grid()
+		if not await action(id): check("marks route "+id,false); return
+	await phys(2); setup_grid()
+	if not await navigate("wash"): check("marks route wash",false); return
+	await tap(s.prompt); await tap(s.confirm)
+	while s.station_shield > 0.0: await phys(1)
+	check("a replayed day opens the dish pit with no old slips",s.sink_open and s.sink.misses == 0)
+	s.sink.misses = 1; s.sink.cancel(); await phys(2)
+	s.queue_free(); await frames(2); await new_scene(); await phys(2); setup_grid()
+	if not await navigate("wash"): check("marks route wash again",false); return
+	await tap(s.prompt); await tap(s.confirm)
+	while s.station_shield > 0.0: await phys(1)
+	check("a cold reload mid-station keeps the slips already made",s.sink_open and s.sink.misses == 1)
+	await play_sink("")
+	check("the reloaded slip still counts once",s.loop.station_results.get("wash",{}).get("misses",-1) == 1)
+	await phys(2); setup_grid()
+	if not await navigate("grill"): check("marks route grill",false); return
+	await tap(s.prompt); await tap(s.confirm)
+	while s.station_shield > 0.0: await phys(1)
+	check("a replayed day opens the grill with no old misses or burns",s.grill_open and s.grill.misses == 0 and s.grill.burns == 0)
+	s.grill.misses = 2; s.grill.burns = 1; s.notification(Node.NOTIFICATION_APPLICATION_PAUSED); await phys(2)
+	s.queue_free(); await frames(2); await new_scene(); await phys(2); setup_grid()
+	if not await navigate("grill"): check("marks route grill again",false); return
+	await tap(s.prompt); await tap(s.confirm)
+	while s.station_shield > 0.0: await phys(1)
+	check("a cold reload after backgrounding keeps grill misses and burns",s.grill_open and s.grill.misses == 2 and s.grill.burns == 1)
+	await play_grill("")
+	check("the grill records the reloaded mistakes once",s.loop.station_results.get("grill",{}) == {"misses":2,"burns":1})
 func run() -> void:
 	out = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() else ""
 	await new_scene(); s.reset_preview(); await phys(3); await frames(3)
@@ -236,4 +268,5 @@ func run() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(915,412); DisplayServer.window_set_size(root.size); await frames(8); await snap("17-wide-wake")
 		await tap(s.prompt); check("wide-phone touch opens ready prompt",s.pending == "ready"); await tap(s.cancel)
+	await check_station_marks()
 	s.reset_preview(); quit(1 if fails else 0)

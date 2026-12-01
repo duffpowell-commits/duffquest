@@ -361,11 +361,20 @@ func update_card() -> void:
 		card_body.text = "Grade %s  (%d%%)  |  8 station records\n%s\n+$72 pay (fixed)  |  -20 energy  |  -5 rapport (late night)" % [g.grade, int(round(g.avg * 100.0)), g.note]
 		if loop.shortcut: card_body.text += "\nReview shortcut: earlier stations auto-completed."
 		confirm.text = "Collect pay"
+## Mistakes at a station live in the day loop: a reload restores them, a new day starts clean.
+func load_marks(st) -> void:
+	st.misses = loop.station_marks.misses
+	if "burns" in st: st.burns = loop.station_marks.burns
+func keep_marks() -> void:
+	for pair in [[sink_open,sink,"wash"],[grill_open,grill,"grill"],[fryer_open,fryer,"fryer"],[salad_open,salad,"salad"],[pass_open,pass_ui,"pass"]]:
+		if pair[0]: loop.record_station_marks(pair[2], pair[1].misses, pair[1].burns if "burns" in pair[1] else 0)
+func checkpoint() -> void:
+	keep_marks(); super.checkpoint()
 func open_sink() -> void:
 	if sink_open or loop.state.phase != "wash" or loop.state.finished: return
 	sink_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(PI/2) # Face the sink basin (west of the spot).
-	station_shield = STATION_SHIELD; shield.show(); sink.set_accessibility(large_text,high_contrast); sink.begin(loop.wash_racked)
+	station_shield = STATION_SHIELD; shield.show(); sink.set_accessibility(large_text,high_contrast); sink.begin(loop.wash_racked); load_marks(sink)
 	status = ""; refresh()
 func sink_progress(racked: int) -> void:
 	if sink_open and loop.record_wash_progress(racked): checkpoint(); status = sink.hint.text
@@ -377,13 +386,13 @@ func sink_finished() -> void:
 	station_closing = "sink"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func sink_cancelled() -> void:
 	if not sink_open: return
-	sink_open = false; checkpoint(); status = "Dishes can wait. They will. (%d of %d racked)" % [loop.wash_racked,Sink.PLATES]
+	keep_marks(); sink_open = false; checkpoint(); status = "Dishes can wait. They will. (%d of %d racked)" % [loop.wash_racked,Sink.PLATES]
 	refresh()
 func open_grill() -> void:
 	if grill_open or sink_open or loop.state.phase != "grill" or loop.state.finished: return
 	grill_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0) # Face the grill (north of the spot).
-	station_shield = STATION_SHIELD; shield.show(); grill.set_accessibility(large_text,high_contrast); grill.begin(loop.grill_plated)
+	station_shield = STATION_SHIELD; shield.show(); grill.set_accessibility(large_text,high_contrast); grill.begin(loop.grill_plated); load_marks(grill)
 	status = ""; refresh()
 func grill_progress(done: int) -> void:
 	if grill_open and loop.record_grill_progress(done): checkpoint(); status = grill.hint.text
@@ -395,13 +404,13 @@ func grill_finished() -> void:
 	station_closing = "grill"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func grill_cancelled() -> void:
 	if not grill_open: return
-	grill_open = false; checkpoint(); status = "Grill can wait. The ticket can't, but fine. (%d of %d plated)" % [loop.grill_plated,Grill.PATTIES]
+	keep_marks(); grill_open = false; checkpoint(); status = "Grill can wait. The ticket can't, but fine. (%d of %d plated)" % [loop.grill_plated,Grill.PATTIES]
 	refresh()
 func open_pass() -> void:
 	if pass_open or salad_open or prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "pass" or loop.state.finished: return
 	pass_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	station_shield = STATION_SHIELD; shield.show(); pass_ui.set_accessibility(large_text,high_contrast); pass_ui.begin(loop.pass_done)
+	station_shield = STATION_SHIELD; shield.show(); pass_ui.set_accessibility(large_text,high_contrast); pass_ui.begin(loop.pass_done); load_marks(pass_ui)
 	status = ""; refresh()
 func pass_progress(done: int) -> void:
 	if pass_open and loop.record_pass_progress(done): checkpoint(); status = pass_ui.hint.text
@@ -413,13 +422,13 @@ func pass_finished() -> void:
 	station_closing = "pass"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func pass_cancelled() -> void:
 	if not pass_open: return
-	pass_open = false; checkpoint(); status = "The pass can wait. The rail disagrees. (%d of %d sent)" % [loop.pass_done,PassStation.BOWLS]
+	keep_marks(); pass_open = false; checkpoint(); status = "The pass can wait. The rail disagrees. (%d of %d sent)" % [loop.pass_done,PassStation.BOWLS]
 	refresh()
 func open_salad() -> void:
 	if salad_open or prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "salad" or loop.state.finished: return
 	salad_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	station_shield = STATION_SHIELD; shield.show(); salad.set_accessibility(large_text,high_contrast); salad.begin(loop.salad_done)
+	station_shield = STATION_SHIELD; shield.show(); salad.set_accessibility(large_text,high_contrast); salad.begin(loop.salad_done); load_marks(salad)
 	status = ""; refresh()
 func salad_progress(done: int) -> void:
 	if salad_open and loop.record_salad_progress(done): checkpoint(); status = salad.hint.text
@@ -431,7 +440,7 @@ func salad_finished() -> void:
 	station_closing = "salad"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func salad_cancelled() -> void:
 	if not salad_open: return
-	salad_open = false; checkpoint(); status = "Cold orders can wait. They're cold. (%d of %d up)" % [loop.salad_done,Salad.BOWLS]
+	keep_marks(); salad_open = false; checkpoint(); status = "Cold orders can wait. They're cold. (%d of %d up)" % [loop.salad_done,Salad.BOWLS]
 	refresh()
 func open_prep() -> void:
 	if prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "prep" or loop.state.finished: return
@@ -455,7 +464,7 @@ func open_fryer() -> void:
 	if fryer_open or grill_open or sink_open or loop.state.phase != "fryer" or loop.state.finished: return
 	fryer_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0) # Face the fryer (north of the spot).
-	station_shield = STATION_SHIELD; shield.show(); fryer.set_accessibility(large_text,high_contrast); fryer.begin(loop.fryer_plated)
+	station_shield = STATION_SHIELD; shield.show(); fryer.set_accessibility(large_text,high_contrast); fryer.begin(loop.fryer_plated); load_marks(fryer)
 	status = ""; refresh()
 func fryer_progress(done: int) -> void:
 	if fryer_open and loop.record_fryer_progress(done): checkpoint(); status = fryer.hint.text
@@ -467,7 +476,7 @@ func fryer_finished() -> void:
 	station_closing = "fryer"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
 func fryer_cancelled() -> void:
 	if not fryer_open: return
-	fryer_open = false; checkpoint(); status = "Fries can wait. Nobody's ever said that before. (%d of %d plated)" % [loop.fryer_plated,Fryer.BASKETS]
+	keep_marks(); fryer_open = false; checkpoint(); status = "Fries can wait. Nobody's ever said that before. (%d of %d plated)" % [loop.fryer_plated,Fryer.BASKETS]
 	refresh()
 ## Closes a finished station after its hold (no-op if it already closed, e.g. reset during the hold).
 func close_station(id: String) -> void:

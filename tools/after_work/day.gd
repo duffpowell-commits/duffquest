@@ -45,6 +45,9 @@ const FIXTURE_SCORE := .86
 const MINOR_COST := {"prep": 0.0, "wash": .05, "grill": .06, "fryer": .06, "salad": .06, "pass": .06}
 const BURN_COST := .15
 var station_results := {} # id -> {"misses": int, "burns": int}
+## Mistakes made so far at the station of the current phase. Saved with the day, so a cold reload keeps them;
+## cleared whenever the phase moves on, so a new day (or a Replay) never inherits an old station's penalties.
+var station_marks := {"misses": 0, "burns": 0}
 static func station_score(id: String, misses: int, burns: int) -> float:
 	var minor := maxi(0, misses - burns) # stations count a burn as a miss too; charge it once, as a burn
 	return clampf(1.0 - MINOR_COST.get(id, .06) * minor - BURN_COST * burns, .55, 1.0)
@@ -108,6 +111,7 @@ func choose(id: String) -> bool:
 	if id == "prep": prep_done = 0
 	if id == "salad": salad_done = 0
 	if id == "pass": pass_done = 0
+	station_marks = {"misses": 0, "burns": 0}
 	return true
 ## Interim sink progress. Capped below the plate count: only choose("wash") completes the task.
 func record_wash_progress(racked: int) -> bool:
@@ -139,6 +143,11 @@ func record_fryer_progress(done: int) -> bool:
 	if state.finished or state.phase != "fryer": return false
 	fryer_plated = clampi(done,0,FRYER_BASKETS-1)
 	return true
+## Interim mistakes at the open station. Only for the current graded phase; choose() clears them.
+func record_station_marks(id: String, misses: int, burns: int) -> bool:
+	if state.finished or state.phase != id or not id in GRADED: return false
+	station_marks = {"misses": clampi(misses,0,99), "burns": clampi(burns,0,99)}
+	return true
 func elapse(minutes: int) -> int:
 	# Daytime is scheduled by completed shift actions; the original continuous clock is evening-only.
 	return super.elapse(minutes) if state.phase == "evening" else 0
@@ -158,6 +167,7 @@ func save(path: String = SAVE, position = null, fraction := 0.0) -> bool:
 	if state.phase == "salad" and salad_done > 0: payload["salad_done"] = salad_done
 	if state.phase == "pass" and pass_done > 0: payload["pass_done"] = pass_done
 	if shortcut: payload["shortcut"] = true
+	if state.phase in GRADED and (station_marks.misses > 0 or station_marks.burns > 0): payload["marks"] = station_marks.duplicate()
 	if not station_results.is_empty(): payload["results"] = station_results.duplicate(true)
 	payload["saved_ms"] = int(Time.get_unix_time_from_system() * 1000.0)
 	if not SaveGame.write(payload, path): return false
@@ -194,12 +204,18 @@ func _mirror_restore(path: String) -> void:
 		if f: f.store_string(raw); f.close()
 func resume(path: String = SAVE) -> bool:
 	if _safe(path): _mirror_restore(path)
-	var prior_results := station_results.duplicate(true); var prior_shortcut := shortcut
+	var prior_results := station_results.duplicate(true); var prior_shortcut := shortcut; var prior_marks := station_marks.duplicate()
 	var prior := wash_racked; var prior_grill := grill_plated; var prior_fryer := fryer_plated; var prior_prep := prep_done; var prior_salad := salad_done; var prior_pass := pass_done
 	# A rejected save restores the live run, including its interim station progress.
-	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; pass_done = prior_pass; station_results = prior_results; shortcut = prior_shortcut; return false
+	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; pass_done = prior_pass; station_results = prior_results; shortcut = prior_shortcut; station_marks = prior_marks; return false
 	wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0
 	shortcut = SaveGame.read(path).get("shortcut", false) == true
+	station_marks = {"misses": 0, "burns": 0}
+	var marks = SaveGame.read(path).get("marks", {})
+	if state.phase in GRADED and marks is Dictionary:
+		var m = marks.get("misses", 0); var b = marks.get("burns", 0)
+		if (m is int or m is float) and (b is int or b is float) and is_finite(float(m)) and is_finite(float(b)):
+			station_marks = {"misses": clampi(int(m),0,99), "burns": clampi(int(b),0,99)}
 	# Raw counts only, for stations already finished in the replayed history; scores are recomputed.
 	station_results = {}
 	var saved_results = SaveGame.read(path).get("results", {})
@@ -232,4 +248,4 @@ func resume(path: String = SAVE) -> bool:
 func reset(path: String = SAVE) -> void:
 	super.reset(path)
 	if _safe(path): _mirror_clear(path)
-	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0; shortcut = false; station_results = {}
+	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0; pass_done = 0; shortcut = false; station_results = {}; station_marks = {"misses": 0, "burns": 0}
