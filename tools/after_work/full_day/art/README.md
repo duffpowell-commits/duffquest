@@ -30,10 +30,9 @@ and after. Mean frame time across three runs: before 35.1-40.1 ms, after 39.7-40
 noise, but it may be a real 1-3 ms. Not a phone benchmark.
 
 ## Evidence
-`art/art_shots.gd` renders the same views in any staged project:
+`art_shots.gd` (staged with the other full-day scripts, excluded from both exports) renders the same views in any staged project:
 ```sh
 bash tools/after_work/prepare_full_day.sh /abs/new/dir && godot --headless --path /abs/new/dir --import
-cp tools/after_work/full_day/art/art_shots.gd /abs/new/dir/
 xvfb-run -a godot --path /abs/new/dir --rendering-driver opengl3 --audio-driver Dummy --resolution 390x844 --script art_shots.gd -- /out after
 ```
 Before/after sheets (390x844, 844x390, 360x800), `kitchen_before_after.png`, `kitchen_zoom_before_after.png` and the Gemini sheet: `docs/renders/wrr_art/`.

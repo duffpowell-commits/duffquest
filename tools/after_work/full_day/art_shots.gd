@@ -2,7 +2,7 @@ extends SceneTree
 ## WRR art lane: still shots of the same views in any staged full-day project (before or after an art change).
 ## godot --path <staged> --rendering-driver opengl3 --audio-driver Dummy --resolution WxH --script art_shots.gd -- <out_dir> <tag>
 ## Uses the scene's own review shortcut (jump_to) and open_<station>(); the save goes to the test path and is reset.
-## Capture only: it changes no game files and is not part of the export.
+## Capture only: it changes no game files and is excluded from both exports (prepare_full_day.sh, web preset).
 var s: Node3D
 func _initialize() -> void: call_deferred("run")
 func frames(n: int) -> void:
