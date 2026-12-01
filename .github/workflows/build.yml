@@ -14,7 +14,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 50 # the grill polish branch renders before/after at three sizes
+    timeout-minutes: 70 # preview branches render several stations at three sizes plus footage
     steps:
       - uses: actions/checkout@v4
       - name: Install Godot
@@ -84,7 +84,7 @@ jobs:
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-model.log
             grep -q "^PASS " preview-model.log
           done
-          for f in test_3d.gd test_day_scene.gd test_motion.gd test_dish_sink.gd test_grill.gd test_fryer.gd test_prep.gd; do
+          for f in test_3d.gd test_day_scene.gd test_motion.gd test_dish_sink.gd test_grill.gd test_fryer.gd test_prep.gd test_salad.gd; do
             timeout 600 godot --headless --path "$preview" --resolution 844x390 --script "$f" 2>&1 | tee preview-touch.log
             ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" preview-touch.log
             grep -q "^PASS " preview-touch.log
@@ -110,6 +110,10 @@ jobs:
             xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_prep.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-prep-$size.log"
             if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-prep-$size.log"; then exit 1; fi
             grep -Fq "PASS finishing completes prep exactly once" "preview-prep-$size.log"
+            # Salad (cold orders from a ticket): right/wrong bin, drag into the bowl, cancelled touch, button path, pause, background, cold resume, rotation, layout.
+            xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_salad.gd -- "$PWD/preview-renders/$size" 2>&1 | tee "preview-salad-$size.log"
+            if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-salad-$size.log"; then exit 1; fi
+            grep -Fq "PASS finishing completes salad exactly once" "preview-salad-$size.log"
           done
           # Dish-pit gameplay footage at a human pace, both orientations. The movie writer records the
           # project window size, so a throwaway copy of project.godot sets it per orientation.
@@ -288,9 +292,15 @@ jobs:
               if grep -E "SCRIPT ERROR|Parse Error" "preview-prep-footage-$name.log"; then exit 1; fi
               grep -Eq "PREP_PACED_SECONDS .* phase=wash preps=1" "preview-prep-footage-$name.log"
               if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/fryer/prep-$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/fryer/prep-$name.mp4" && rm "preview-renders/fryer/prep-$name.avi"; fi
+              sed "s/^window\/size\/window_width_override=.*/window\/size\/window_width_override=$w/;s/^window\/size\/window_height_override=.*/window\/size\/window_height_override=$h/" "$RUNNER_TEMP/project.godot.orig" > "$preview/project.godot"
+              xvfb-run -a timeout 600 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 30 --write-movie "$PWD/preview-renders/fryer/salad-$name.avi" --script capture_salad.gd -- "$name" 2>&1 | tee "preview-salad-footage-$name.log"
+              cp "$RUNNER_TEMP/project.godot.orig" "$preview/project.godot"
+              if grep -E "SCRIPT ERROR|Parse Error" "preview-salad-footage-$name.log"; then exit 1; fi
+              grep -Eq "SALAD_PACED_SECONDS .* phase=pass salads=1" "preview-salad-footage-$name.log"
+              if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/fryer/salad-$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/fryer/salad-$name.mp4" && rm "preview-renders/fryer/salad-$name.avi"; fi
             done
             for size in 390x844 844x390; do
-              for b in bench_prep bench_fryer bench_grill bench_sink; do
+              for b in bench_salad bench_prep bench_fryer bench_grill bench_sink; do
                 xvfb-run -a timeout 300 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --script $b.gd 2>&1 | grep -E 'mean=' | sed "s/^/$size /" | tee -a preview-renders/fryer/bench.txt
               done
             done

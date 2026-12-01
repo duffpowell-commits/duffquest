@@ -27,6 +27,9 @@ var fryer_plated := 0
 ## Prep minigame: shelves lined up oldest-first before the single prep reward. Never the reward itself.
 const PREP_SHELVES := 2
 var prep_done := 0
+## Salad minigame: cold orders built before the single salad reward. Never the reward itself.
+const SALAD_BOWLS := 2
+var salad_done := 0
 const STATION_BATCHES := {"prep":["quiz"],"wash":["prep"],"grill":["temp"],"fryer":["pickles","fryer"],"salad":["salad"],"pass":["sandwich","garnish"]}
 func opening() -> Dictionary:
 	var result := super.opening()
@@ -63,6 +66,7 @@ func choose(id: String) -> bool:
 	if id == "grill": grill_plated = 0
 	if id == "fryer": fryer_plated = 0
 	if id == "prep": prep_done = 0
+	if id == "salad": salad_done = 0
 	return true
 ## Interim sink progress. Capped below the plate count: only choose("wash") completes the task.
 func record_wash_progress(racked: int) -> bool:
@@ -73,6 +77,11 @@ func record_wash_progress(racked: int) -> bool:
 func record_grill_progress(done: int) -> bool:
 	if state.finished or state.phase != "grill": return false
 	grill_plated = clampi(done,0,GRILL_PATTIES-1)
+	return true
+## Interim salad progress. Capped below the bowl count: only choose("salad") completes the task.
+func record_salad_progress(done: int) -> bool:
+	if state.finished or state.phase != "salad": return false
+	salad_done = clampi(done,0,SALAD_BOWLS-1)
 	return true
 ## Interim prep progress. Capped below the shelf count: only choose("prep") completes the task.
 func record_prep_progress(done: int) -> bool:
@@ -100,12 +109,16 @@ func save(path: String = SAVE, position = null, fraction := 0.0) -> bool:
 	if state.phase == "grill" and grill_plated > 0: payload["grill_plated"] = grill_plated
 	if state.phase == "fryer" and fryer_plated > 0: payload["fryer_plated"] = fryer_plated
 	if state.phase == "prep" and prep_done > 0: payload["prep_done"] = prep_done
+	if state.phase == "salad" and salad_done > 0: payload["salad_done"] = salad_done
 	return SaveGame.write(payload, path)
 func resume(path: String = SAVE) -> bool:
-	var prior := wash_racked; var prior_grill := grill_plated; var prior_fryer := fryer_plated; var prior_prep := prep_done
+	var prior := wash_racked; var prior_grill := grill_plated; var prior_fryer := fryer_plated; var prior_prep := prep_done; var prior_salad := salad_done
 	# A rejected save restores the live run, including its interim station progress.
-	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; return false
-	wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0
+	if not super.resume(path): wash_racked = prior; grill_plated = prior_grill; fryer_plated = prior_fryer; prep_done = prior_prep; salad_done = prior_salad; return false
+	wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0
+	if state.phase == "salad":
+		var bowls = SaveGame.read(path).get("salad_done", 0)
+		if (bowls is int or bowls is float) and is_finite(float(bowls)): salad_done = clampi(int(bowls),0,SALAD_BOWLS-1)
 	if state.phase == "prep":
 		var shelves = SaveGame.read(path).get("prep_done", 0)
 		if (shelves is int or shelves is float) and is_finite(float(shelves)): prep_done = clampi(int(shelves),0,PREP_SHELVES-1)
@@ -121,4 +134,4 @@ func resume(path: String = SAVE) -> bool:
 	return true
 func reset(path: String = SAVE) -> void:
 	super.reset(path)
-	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0
+	if _safe(path): wash_racked = 0; grill_plated = 0; fryer_plated = 0; prep_done = 0; salad_done = 0

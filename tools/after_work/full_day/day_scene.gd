@@ -6,6 +6,7 @@ const Sink = preload("res://dish_sink.gd")
 const Grill = preload("res://grill_station.gd")
 const Fryer = preload("res://fryer_station.gd")
 const Prep = preload("res://prep_station.gd")
+const Salad = preload("res://salad_station.gd")
 const WAKE := Vector3(-1.97,0,1.7)
 const KITCHEN_START := Vector3(-3.5,0,.75)
 const DAY_SPOTS := {
@@ -40,6 +41,9 @@ var fryer_open := false
 ## Prep minigame replaces only the instant prep confirmation.
 var prep: Control
 var prep_open := false
+## Salad minigame replaces only the instant salad confirmation.
+var salad: Control
+var salad_open := false
 ## After the last item, a station stays up this long so its done card (RACK FULL / ORDER UP / FRIES UP)
 ## shows. The reward is applied and saved at once; only the close waits.
 const STATION_HOLD := 1.0
@@ -125,7 +129,7 @@ func _physics_process(delta: float) -> void:
 	if station_closing != "" and not paused_preview:
 		station_hold_left -= delta
 		if station_hold_left <= 0.0: close_station(station_closing)
-	if paused_preview or sink_open or grill_open or fryer_open or prep_open:
+	if paused_preview or sink_open or grill_open or fryer_open or prep_open or salad_open:
 		update_locomotion(0); return
 	super._physics_process(delta)
 	if portrait and player.position.distance_squared_to(camera_player) > .000004: update_camera()
@@ -160,6 +164,11 @@ func _input(e: InputEvent) -> void:
 			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
 			elif e.physical_keycode in [KEY_E, KEY_SPACE]: prep.tap()
 		return
+	if salad_open:
+		if e is InputEventKey and e.pressed and not e.echo:
+			if e.physical_keycode == KEY_ESCAPE: toggle_pause()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE]: salad.tap()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE and pending.is_empty():
 		toggle_pause(); return
 	super._input(e)
@@ -175,6 +184,7 @@ func toggle_pause() -> void:
 	if grill_open: grill.freeze(paused_preview); grill.visible = not paused_preview
 	if fryer_open: fryer.freeze(paused_preview); fryer.visible = not paused_preview
 	if prep_open: prep.freeze(paused_preview); prep.visible = not paused_preview
+	if salad_open: salad.freeze(paused_preview); salad.visible = not paused_preview
 	refresh()
 func build_hud() -> void:
 	super.build_hud()
@@ -186,6 +196,8 @@ func build_hud() -> void:
 	fryer.progressed.connect(fryer_progress); fryer.finished.connect(fryer_finished); fryer.cancelled.connect(fryer_cancelled)
 	prep = Prep.new(); prep.name = "PrepStation"; hud.add_child(prep)
 	prep.progressed.connect(prep_progress); prep.finished.connect(prep_finished); prep.cancelled.connect(prep_cancelled)
+	salad = Salad.new(); salad.name = "SaladStation"; hud.add_child(salad)
+	salad.progressed.connect(salad_progress); salad.finished.connect(salad_finished); salad.cancelled.connect(salad_cancelled)
 	pause_button = button("Pause",toggle_pause); hud.add_child(pause_button)
 	pause_sheet = create_sheet(); var v := VBoxContainer.new(); pause_sheet.add_child(v)
 	v.add_theme_constant_override("separation",10)
@@ -220,6 +232,7 @@ func apply_accessibility() -> void:
 	if grill: grill.set_accessibility(large_text,high_contrast)
 	if fryer: fryer.set_accessibility(large_text,high_contrast)
 	if prep: prep.set_accessibility(large_text,high_contrast)
+	if salad: salad.set_accessibility(large_text,high_contrast)
 	layout_hud(); refresh()
 func layout_hud() -> void:
 	if not hud or not journal or not pause_button: return
@@ -243,6 +256,7 @@ func layout_hud() -> void:
 		if grill: grill.position = sink.position; grill.size = sink.size
 		if fryer: fryer.position = sink.position; fryer.size = sink.size
 		if prep: prep.position = sink.position; prep.size = sink.size
+		if salad: salad.position = sink.position; salad.size = sink.size
 	notice.size = n.size-Vector2(24,12)
 	for sheet in [card,journal,pause_sheet]:
 		var width := minf(sz.x-24,(520 if portrait else 680) if sheet == journal else 480)
@@ -265,6 +279,7 @@ func confirm_action() -> void:
 	if pending == "grill" and loop.reason("grill").is_empty(): pending = ""; open_grill(); return
 	if pending == "fryer" and loop.reason("fryer").is_empty(): pending = ""; open_fryer(); return
 	if pending == "prep" and loop.reason("prep").is_empty(): pending = ""; open_prep(); return
+	if pending == "salad" and loop.reason("salad").is_empty(): pending = ""; open_salad(); return
 	var id := pending; pending = ""
 	if loop.choose(id): sync_zone(); nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
 	refresh()
@@ -286,6 +301,10 @@ func update_card() -> void:
 		var sh: int = loop.prep_done
 		card_body.text = "60 min   |   $0\nRotate %d shelves: oldest date to USE FIRST.\n%s" % [Prep.SHELVES,"%d done. Pick up where you left off." % sh if sh else "Drag or tap tubs to swap, or tap the big button."]
 		confirm.text = "Keep rotating" if sh else "Start lineup"
+	if pending == "salad" and loop.reason("salad").is_empty():
+		var bw: int = loop.salad_done
+		card_body.text = "45 min   |   $0\nBuild %d cold orders from the ticket.\n%s" % [Salad.BOWLS,"%d up. Pick up where you left off." % bw if bw else "Tap or drag from the bins, or tap the big button."]
+		confirm.text = "Keep building" if bw else "Pull the tickets"
 	if pending == "close": card_body.text = "8 station records  |  Grade A\n+$72 pay  |  -20 energy\nClock out once. No meal refill in this fixture."; confirm.text = "Collect pay"
 func open_sink() -> void:
 	if sink_open or loop.state.phase != "wash" or loop.state.finished: return
@@ -320,6 +339,23 @@ func grill_finished() -> void:
 func grill_cancelled() -> void:
 	if not grill_open: return
 	grill_open = false; checkpoint(); status = "Grill can wait. The ticket can't, but fine. (%d of %d plated)" % [loop.grill_plated,Grill.PATTIES]
+	refresh()
+func open_salad() -> void:
+	if salad_open or prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "salad" or loop.state.finished: return
+	salad_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
+	actor.turn_to(0.0)
+	salad.set_accessibility(large_text,high_contrast); salad.begin(loop.salad_done)
+	status = ""; refresh()
+func salad_progress(done: int) -> void:
+	if salad_open and loop.record_salad_progress(done): checkpoint(); status = salad.hint.text
+func salad_finished() -> void:
+	# The one place the salad reward is applied; phase/choose guards make a repeat a no-op.
+	if not salad_open or station_closing != "": return
+	if loop.choose("salad"): nearest = ""; last_nearest = ""; checkpoint(); status = loop.state.last
+	station_closing = "salad"; station_hold_left = STATION_HOLD; refresh() # HUD clock and status update now; only the close waits
+func salad_cancelled() -> void:
+	if not salad_open: return
+	salad_open = false; checkpoint(); status = "Cold orders can wait. They're cold. (%d of %d up)" % [loop.salad_done,Salad.BOWLS]
 	refresh()
 func open_prep() -> void:
 	if prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "prep" or loop.state.finished: return
@@ -364,6 +400,7 @@ func close_station(id: String) -> void:
 		"grill": if grill_open: grill_open = false; grill.close()
 		"fryer": if fryer_open: fryer_open = false; fryer.close()
 		"prep": if prep_open: prep_open = false; prep.close()
+		"salad": if salad_open: salad_open = false; salad.close()
 	refresh()
 func reset_preview() -> void:
 	station_closing = ""
@@ -371,6 +408,7 @@ func reset_preview() -> void:
 	if grill_open: grill_open = false; grill.close()
 	if fryer_open: fryer_open = false; fryer.close()
 	if prep_open: prep_open = false; prep.close()
+	if salad_open: salad_open = false; salad.close()
 	super.reset_preview(); sync_zone(); player.position = WAKE; status = "7 AM. Get ready first."; refresh()
 func refresh() -> void:
 	if nearest != "" and not active_spots().has(nearest): nearest = ""
@@ -378,9 +416,9 @@ func refresh() -> void:
 	if pause_sheet:
 		pause_button.visible = not loop.state.finished and pending.is_empty() and not paused_preview
 		pause_sheet.visible = paused_preview
-		if paused_preview or sink_open or grill_open or fryer_open or prep_open:
+		if paused_preview or sink_open or grill_open or fryer_open or prep_open or salad_open:
 			for control in [joy,prompt,save_button,reset_button,card,hud.get_node("NoticePanel")]: control.hide()
-			if sink_open or grill_open or fryer_open or prep_open: marker.hide(); spot_label.hide()
+			if sink_open or grill_open or fryer_open or prep_open or salad_open: marker.hide(); spot_label.hide()
 		# The world marker stays clear of the HUD; its matching prompt is always readable.
 		if in_kitchen or portrait: spot_label.visible = false
 		layout_hud.call_deferred()

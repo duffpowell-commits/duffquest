@@ -264,3 +264,41 @@ Same branch and PR as the fryer (#245, `ccr-c3daa19f-39sgdn`). This session can 
 - Stills and footage: `docs/renders/full-day-preview/prep/`.
 
 CI runs `test_prep.gd` headless and rendered at all three sizes, records prep footage both orientations and adds `bench_prep` to the fryer branch's bench. The isolated fryer test APK and the browser ZIP on this branch now include prep.
+
+## Salad minigame: cold orders from a ticket (Dec 1)
+
+Same branch and PR (#245). This is the second of Duff's three instant-station increments (prep → salad → pass). Only the salad station is new.
+
+**What it is.** Confirming Cold orders opens a short station instead of finishing instantly: two cold orders, each built from its thermal ticket in order (greens, then topping, then dressing).
+- HOUSE SALAD is romaine, tomato and ranch. CHEF SALAD is spring mix, cheddar and vinaigrette.
+- There are six labelled 1/6 pans on the rail, two per step.
+- The ticket highlights the next item in gold, ticks and strikes through each one added, and the title says which step is next.
+- **Tap the right bin, or drag from it into the bowl.**
+  - A wrong bin buzzes, shakes and says so ("Not on the ticket."), and adds nothing.
+  - A drag that misses the bowl adds nothing.
+  - A system-cancelled touch adds nothing.
+- Each item shows in the bowl as its own layer: leafy greens, then topping bits, then a dressing drizzle spiral. The last one lands with a small bounce.
+- When the bowl is complete: a chime, "+1 HOUSE SALAD UP", a 0.7 s green rim, then the next ticket.
+- **Tap-only alternative:** the big button adds the next item on the ticket ("Tap: add tomato"), so nothing can be missed and each bowl takes 3 taps. E/Space does the same. Large text and high contrast reach it.
+- Procedural only: steel counter, pans with food flecks, a ticket clipped to the rail, a thud-and-rustle plop, buzz and chime.
+- Pace: `capture_salad.gd` (bowl 1 with one wrong bin, a tap and a drag; bowl 2 by the button) prints `SALAD_PACED_SECONDS` 8.2 landscape and 7.9 portrait.
+
+**Rules (same as the other stations).**
+- The existing `salad` action is the only reward (+45 min, the `salad` record), applied once on the last bowl via the unchanged `Day.choose("salad")`. Then the pause-aware 1 s hold shows ORDERS UP.
+- Interim progress is whole bowls (`salad_done`), capped at 1 of 2 and saved only in the `salad` phase, with the same clamp, tamper and reject rules.
+- Step away keeps the bowl for the session. A cold restart keeps finished bowls and redoes the current one.
+- Pause, background, rotation and a long frame are handled as elsewhere.
+- `misses` is counted for the grade proposal only.
+
+**Tests.**
+- `test_full_day.gd`: +13 salad rule checks (149 total).
+- New `test_salad.gd` with real injected touches. It covers a wrong bin, the right bin, a drag that misses, a cancelled touch, a drag into the bowl, the bowl-up beat ignoring taps, bowl progress saved, joystick, the button, Step away, reopen, pause, background, cold resume, rotation, a long frame, layout and touch sizes, once-only completion and the reward.
+- `test_day_scene.gd` plays the salad by taps on the full route.
+- **Seen failing:** accepting any bin gave 7 FAIL. Finishing after bowl 1 gave 22. No cancelled-touch guard gave 1.
+
+**Local (Godot 4.7.2):**
+- Rendered: `test_salad` 64 at 360×800, 390×844 and 844×390. `test_day_scene` 342 at 390×844.
+- Headless: `test_salad` 42, `test_day_scene` 159, `test_prep` 42, `test_fryer` 57, `test_grill` 55, `test_dish_sink` 45.
+- Stills and footage are in `docs/renders/full-day-preview/salad/`.
+
+CI runs `test_salad.gd` headless and rendered at all three sizes, records salad footage and benches it. The `test` job timeout is now 70 min, since this branch renders five stations at three sizes plus footage.
