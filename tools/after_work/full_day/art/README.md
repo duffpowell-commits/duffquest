@@ -29,6 +29,14 @@ Measured in the staged project (`audit_day.gd`, 844x390, llvmpipe): kitchen draw
 and after. Mean frame time across three runs: before 35.1-40.1 ms, after 39.7-40.8 ms. That is within software-renderer
 noise, but it may be a real 1-3 ms. Not a phone benchmark.
 
+## Pre-baked textures
+`kitchen_dress.gd` used to build its five textures pixel by pixel when the kitchen loaded (about 110 ms on a desktop,
+more on a phone). They are now baked to `art/kitchen_tex/*.png`, each with a minimal `.import` that turns mipmaps on.
+`prepare_full_day.sh` stages them as `res://wrr_tex/`, and loading takes about 29 ms including script load.
+If a PNG is missing, `kitchen_dress.gd` builds the same image itself, so the look never depends on the bake.
+To re-bake after changing a texture: `godot --headless --path <staged> --script bake_textures.gd -- <repo>/tools/after_work/full_day/art/kitchen_tex`
+(`bake_textures.gd` is excluded from both exports). Then keep the `.import` files as they are.
+
 ## Restaurant front (batch 3)
 Also in `kitchen_dress.gd`, same in-place rules: diner booth vinyl (creases, wear, glossy patchy sheen) and varnished
 wood grain on the shared wood material (booth tables, boards). Kitchen draws 57 / primitives 64503 unchanged.
@@ -36,8 +44,9 @@ wood grain on the shared wood material (booth tables, boards). Kitchen draws 57 
 ## Apartment couch and bed (batch 4)
 `apartment_dress.gd` runs once after the staged `apartment_preview.gd` builds the room (one asserted line patched into
 the disposable copy). Visual mesh only, approved by the lead Dec 1: `Couch` and `PreviewBed` keep their node, transform,
-material (and the room tint) and colliders; the new mesh stays inside the old bounds and is still one vertex-coloured
-surface. Couch: legs, piped seat cushions, tufted leaning back cushions, rolled arms. Bed: slatted headboard, frame,
+material (and the room tint) and colliders, and is still one vertex-coloured surface. The couch mesh stays inside
+its old bounds. The bed is about 1 cm wider per side than the old box and now reaches the floor
+(AABB P(-3.635, 0, 0.92) S(1.27, 1.1, 1.56) vs P(-3.625, 0.03, 0.92) S(1.25, 1.07, 1.56)); no collider is involved. Couch: legs, piped seat cushions, tufted leaning back cushions, rolled arms. Bed: slatted headboard, frame,
 footboard, two pillows, plaid quilt with the sheet turned down. Apartment draws 46 before and after (+0);
 primitives 28533 -> 30693. The worn throw and rug edging still sit where they did.
 

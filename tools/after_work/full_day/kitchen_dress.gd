@@ -39,9 +39,59 @@ static func apply(kitchen: Node3D) -> void:
 
 static func _grey(v: float) -> Color: return Color(v, v, v)
 
+## Pre-baked textures (imported PNGs with mipmaps) live in res://wrr_tex/, staged from art/kitchen_tex/ by
+## prepare_full_day.sh, so a phone loads them instead of building ~180k pixels at kitchen load (~110 ms desktop).
+## If a PNG is missing, the same image is built here, so the look never depends on the bake.
+const TEX_DIR := "res://wrr_tex/"
+const GROUPS := ["floor1", "floor2", "plaster", "vinyl", "wood"]
+static var _built := {}
+
+static func images(group: String) -> Dictionary:
+	match group:
+		"floor1": return floor_images(1)
+		"floor2": return floor_images(2)
+		"plaster": return plaster_images()
+		"vinyl": return vinyl_images()
+		"wood": return wood_images()
+	return {}
+
+## {"albedo": Texture2D, "rough": Texture2D (if the group has one)}.
+static func textures(group: String) -> Dictionary:
+	if _built.has(group): return _built[group]
+	var out := {}
+	var made := {}
+	for part in ["albedo", "rough"]:
+		var path := "%s%s_%s.png" % [TEX_DIR, group, part]
+		if ResourceLoader.exists(path): out[part] = load(path); continue
+		if made.is_empty(): made = images(group)
+		if made.has(part):
+			var img: Image = made[part]; img.generate_mipmaps(); out[part] = ImageTexture.create_from_image(img)
+	_built[group] = out
+	return out
+
+## Write every group's images as PNGs (bake_textures.gd calls this).
+static func bake(dir: String) -> PackedStringArray:
+	var written := PackedStringArray()
+	DirAccess.make_dir_recursive_absolute(dir)
+	for group in GROUPS:
+		var made := images(group)
+		for part in made:
+			var path := "%s/%s_%s.png" % [dir, group, part]
+			(made[part] as Image).save_png(path); written.append(path)
+	return written
+
 ## Quarry tile: worn face, darker bevelled edge and grout shadow, scuffs and chips. 2x2 tiles per texture so
 ## neighbours differ; world-space triplanar at 0.5 m per tile, lined up with the builder's 0.5 m grid.
 static func floor_tile(m: StandardMaterial3D, seed_value: int, base: Color) -> void:
+	var t := textures("floor%d" % seed_value)
+	m.albedo_color = base
+	m.albedo_texture = t.albedo
+	m.roughness_texture = t.rough; m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.roughness = 1.0
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(1, 1, 1)
+	m.uv1_offset = Vector3.ZERO
+
+static func floor_images(seed_value: int) -> Dictionary:
 	var size := 256; var cell := size / 2
 	var rng := RandomNumberGenerator.new(); rng.seed = 700 + seed_value
 	var noise := FastNoiseLite.new(); noise.seed = 700 + seed_value; noise.frequency = .02
@@ -81,16 +131,15 @@ static func floor_tile(m: StandardMaterial3D, seed_value: int, base: Color) -> v
 					var px := o + Vector2i(g) + Vector2i(dx, dy)
 					img.set_pixel(px.x, px.y, img.get_pixel(px.x, px.y).darkened(.1 * (1.0 - d)))
 					rough.set_pixel(px.x, px.y, _grey(rough.get_pixel(px.x, px.y).r * (.7 + .3 * d)))
-	img.generate_mipmaps(); rough.generate_mipmaps()
-	m.albedo_color = base
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.roughness_texture = ImageTexture.create_from_image(rough); m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	m.roughness = 1.0
-	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(1, 1, 1)
-	m.uv1_offset = Vector3.ZERO
+	return {"albedo": img, "rough": rough}
 
 ## Back-of-house plaster: cooler, with a grease line at counter height and soft water stains.
 static func plaster(m: StandardMaterial3D) -> void:
+	m.albedo_color = Color("#7a6f68")
+	m.albedo_texture = textures("plaster").albedo
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.6, .6, .6)
+
+static func plaster_images() -> Dictionary:
 	var size := 128
 	var noise := FastNoiseLite.new(); noise.seed = 811; noise.frequency = .05
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
@@ -98,13 +147,18 @@ static func plaster(m: StandardMaterial3D) -> void:
 		for x in size:
 			var n := noise.get_noise_2d(x, y); var fine := noise.get_noise_2d(x * 6.0, y * 6.0)
 			img.set_pixel(x, y, _grey(clampf(.9 + n * .07 + fine * .03 - smoothstep(.25, .6, n) * .08, 0.0, 1.0)))
-	img.generate_mipmaps()
-	m.albedo_color = Color("#7a6f68")
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.6, .6, .6)
+	return {"albedo": img}
 
 ## Diner booth vinyl: soft creases and seat wear, with a glossy, slightly patchy sheen under the pendants.
 static func vinyl(m: StandardMaterial3D) -> void:
+	var t := textures("vinyl")
+	m.albedo_color = Color("#7a2e29")
+	m.albedo_texture = t.albedo
+	m.roughness_texture = t.rough; m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.roughness = 1.0; m.metallic_specular = .7
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.8, .8, .8)
+
+static func vinyl_images() -> Dictionary:
 	var size := 128
 	var noise := FastNoiseLite.new(); noise.seed = 933; noise.frequency = .03
 	var crease := FastNoiseLite.new(); crease.seed = 934; crease.frequency = .09; crease.fractal_type = FastNoiseLite.FRACTAL_RIDGED
@@ -116,15 +170,15 @@ static func vinyl(m: StandardMaterial3D) -> void:
 			var v := clampf(.95 + n * .06 - maxf(0.0, c - .55) * .5, 0.0, 1.0)
 			img.set_pixel(x, y, _grey(v))
 			rough.set_pixel(x, y, _grey(clampf(.34 + n * .14 + maxf(0.0, c - .55) * .4, 0.0, 1.0)))
-	img.generate_mipmaps(); rough.generate_mipmaps()
-	m.albedo_color = Color("#7a2e29")
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.roughness_texture = ImageTexture.create_from_image(rough); m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	m.roughness = 1.0; m.metallic_specular = .7
-	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.8, .8, .8)
+	return {"albedo": img, "rough": rough}
 
 ## Varnished wood: long grain streaks with a few knots; triplanar so tables and boards both pick it up.
 static func wood_grain(m: StandardMaterial3D) -> void:
+	m.albedo_texture = textures("wood").albedo
+	m.roughness = .55; m.metallic_specular = .55
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.9, 3.6, .9)
+
+static func wood_images() -> Dictionary:
 	var w := 256; var h := 64
 	var noise := FastNoiseLite.new(); noise.seed = 955; noise.frequency = .02
 	var rng := RandomNumberGenerator.new(); rng.seed = 955
@@ -140,7 +194,4 @@ static func wood_grain(m: StandardMaterial3D) -> void:
 			var ring := sin((y + warp) * .9) * .5 + .5
 			var v := .82 + ring * .14 + noise.get_noise_2d(x, y * 4.0) * .05 + rng.randf_range(-.015, .015)
 			img.set_pixel(x, y, _grey(clampf(v, 0.0, 1.0)))
-	img.generate_mipmaps()
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.roughness = .55; m.metallic_specular = .55
-	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.9, 3.6, .9)
+	return {"albedo": img}
