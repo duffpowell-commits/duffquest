@@ -432,3 +432,12 @@ The close card's grade now comes from how the six kitchen stations actually went
 - **Cold reload lost mistakes.** A cold reload mid-station came back with 0 mistakes, which graded the day too kindly.
 - **The fix:** mistakes for the open station now live in the day loop as `station_marks`. They are kept on every checkpoint, step-away and background, saved as `marks` only while that station's phase is open, and loaded back into the station on open. `choose()` clears them when the phase moves on, so a new day or a Replay starts clean. Reset clears them, a rejected resume keeps the live ones, and tampered values are ignored or clamped to 0–99.
 - **Checks:** `test_day_scene` "a replayed day opens the dish pit with no old slips", "a cold reload mid-station keeps the slips already made" and "a cold reload after backgrounding keeps grill misses and burns" all failed on `0812ec70`. `test_full_day` has 8 checks for the save rules; on `0812ec70` that test can't even load, because `record_station_marks` doesn't exist there.
+
+**Blitzo's play review on `b89e231` (8/10):**
+- **A dish-pit slip was counted but never shown** (the other stations already show a line on every counted mistake). Now a slip shows "Missed the rack: that's a slip. Drag it on." with a low clink. Checks:
+  - "a counted slip says so on screen": failed first; it can't run against the old code because `SLIP_LINE` doesn't exist there.
+  - "the slip line fits without clipping" and "the slip line fits in large text".
+  - Renders: `docs/renders/full-day-preview/grading/dish-slip-line*.png`.
+- **Prep can't lower the grade, on purpose.** The FIFO prep station is a swap puzzle: drag a tub onto another slot, or tap two tubs, to swap them. Every swap is allowed, so there is no wrong move to count; the only cost is time. Its score is always 1.0 (`MINOR_COST.prep` is 0). If prep ever gets real mistakes, give it a cost then.
+- **Shortcut money:** `?station=X` starts a fresh day and plays every step before X through `choose()`. So `?station=evening` arrives after clock-out with $80 and 38 energy, the same as a real day at that point.
+- **Checking a real grade in play without a full day:** use `?station=salad` or `?station=pass`, then make mistakes there. Stations skipped by the shortcut use the fixture score, so the close card names the station you played as "Roughest", with your counts.

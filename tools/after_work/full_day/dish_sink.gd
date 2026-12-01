@@ -45,6 +45,8 @@ var misses := 0
 var rack_drag_from := Vector2.INF # where a RACK-step pickup started; INF if the pickup began before RACK
 var rack_drag_far := false
 const SLIP_SLOP := 26.0
+## Every counted slip says so: the close card must never name a mistake the player wasn't told about.
+const SLIP_LINE := "Missed the rack: that's a slip. Drag it on."
 var sparkle := 0.0
 var time := 0.0
 var started_at := 0
@@ -312,7 +314,8 @@ func finish_drag() -> void:
 		holding = false; plate_goal = plate_pos
 		if step == Step.RACK:
 			if in_rack(): rack_plate()
-			elif rack_drag_from != Vector2.INF and rack_drag_far: misses += 1
+			elif rack_drag_from != Vector2.INF and rack_drag_far:
+				misses += 1; hint.text = SLIP_LINE; clink.pitch_scale = .55; clink.play()
 		rack_drag_from = Vector2.INF; rack_drag_far = false
 
 func scrub_sample(p: Vector2) -> void:
