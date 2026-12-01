@@ -113,7 +113,14 @@ jobs:
             base_project="$(mktemp -d)/project"
             (cd "$base_src" && bash tools/after_work/prepare_full_day.sh "$base_project")
             cp "$preview/dump_sink_geometry.gd" "$base_project/"
-            timeout 600 godot --headless --path "$base_project" --import > preview-polish-base-import.log 2>&1
+            # Godot can abort in editor shutdown (Android adb poller) after a finished import (run
+            # 46543047637). Accept that exit only when the import provably completed without script errors.
+            if ! timeout 600 godot --headless --path "$base_project" --import > preview-polish-base-import.log 2>&1; then
+              grep -q "loading_editor_layout" preview-polish-base-import.log
+              test -d "$base_project/.godot/imported"
+              ! grep -E "SCRIPT ERROR|Parse Error" preview-polish-base-import.log
+              echo "::warning::base import exited non-zero during editor shutdown after completing; continuing"
+            fi
             for size in 360x800 390x844 844x390; do
               for v in before after; do
                 project="$base_project"; [[ "$v" == before ]] || project="$preview"
