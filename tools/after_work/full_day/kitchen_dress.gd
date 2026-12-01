@@ -1,5 +1,5 @@
 extends RefCounted
-## WRR art lane: kitchen surfaces and light, applied to the staged kitchen (pinned 24499b58 builder) right after
+## WRR art lane: kitchen and restaurant-front surfaces and light, applied to the staged kitchen (pinned 24499b58 builder) right after
 ## it builds. Draw-only: retunes existing materials and lights in place. No meshes, transforms, colliders or
 ## new lights are added, so geometry, collisions and the draw count stay the same.
 ## Staged by prepare_full_day.sh, which adds one call after lighting() in the disposable kitchen copy.
@@ -7,6 +7,7 @@ extends RefCounted
 const TILE_CREAM := Color("#c9ab83")
 const TILE_RED := Color("#803e35")
 const PLASTER := Color("#807267")
+const BOOTH_VINYL := Color("#702c28") # restaurant(): booth seats and backs
 
 static func apply(kitchen: Node3D) -> void:
 	var mats := {}
@@ -18,12 +19,16 @@ static func apply(kitchen: Node3D) -> void:
 		if c.is_equal_approx(TILE_CREAM): floor_tile(m, 1, Color("#d4b98f"))
 		elif c.is_equal_approx(TILE_RED): floor_tile(m, 2, Color("#8a3b31"))
 		elif c.is_equal_approx(PLASTER): plaster(m)
+		elif c.is_equal_approx(BOOTH_VINYL): vinyl(m)
 	# Steel: the handoff called it too bright and stylized. Deeper, warmer, a touch more metal and sheen.
 	var steel: StandardMaterial3D = kitchen.get("steel")
 	if steel:
 		steel.albedo_color = Color("#9a938d"); steel.metallic = .32; steel.metallic_specular = .62
 	var dark: StandardMaterial3D = kitchen.get("dark")
 	if dark: dark.albedo_color = Color("#202427"); dark.roughness = .9
+	# Wood (booth tables, cutting boards, crates): long grain, a little varnish sheen.
+	var wood: StandardMaterial3D = kitchen.get("wood")
+	if wood: wood_grain(wood)
 	var ivory: StandardMaterial3D = kitchen.get("ivory")
 	if ivory: ivory.metallic_specular = .6 # glazed tile and plates catch the lamps
 	# Heat-lamp warmth: same three lamps, a little stronger and longer, so the line pools warm against the cool fill.
@@ -97,3 +102,45 @@ static func plaster(m: StandardMaterial3D) -> void:
 	m.albedo_color = Color("#7a6f68")
 	m.albedo_texture = ImageTexture.create_from_image(img)
 	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.6, .6, .6)
+
+## Diner booth vinyl: soft creases and seat wear, with a glossy, slightly patchy sheen under the pendants.
+static func vinyl(m: StandardMaterial3D) -> void:
+	var size := 128
+	var noise := FastNoiseLite.new(); noise.seed = 933; noise.frequency = .03
+	var crease := FastNoiseLite.new(); crease.seed = 934; crease.frequency = .09; crease.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var rough := Image.create(size, size, false, Image.FORMAT_L8)
+	for y in size:
+		for x in size:
+			var n := noise.get_noise_2d(x, y); var c := crease.get_noise_2d(x * 1.6, y)
+			var v := clampf(.95 + n * .06 - maxf(0.0, c - .55) * .5, 0.0, 1.0)
+			img.set_pixel(x, y, _grey(v))
+			rough.set_pixel(x, y, _grey(clampf(.34 + n * .14 + maxf(0.0, c - .55) * .4, 0.0, 1.0)))
+	img.generate_mipmaps(); rough.generate_mipmaps()
+	m.albedo_color = Color("#7a2e29")
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness_texture = ImageTexture.create_from_image(rough); m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.roughness = 1.0; m.metallic_specular = .7
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.8, .8, .8)
+
+## Varnished wood: long grain streaks with a few knots; triplanar so tables and boards both pick it up.
+static func wood_grain(m: StandardMaterial3D) -> void:
+	var w := 256; var h := 64
+	var noise := FastNoiseLite.new(); noise.seed = 955; noise.frequency = .02
+	var rng := RandomNumberGenerator.new(); rng.seed = 955
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var knots: Array = []
+	for i in 3: knots.append(Vector2(rng.randf() * w, rng.randf() * h))
+	for y in h:
+		for x in w:
+			var warp := noise.get_noise_2d(x * .4, y * 2.0) * 6.0
+			for k in knots:
+				var d := Vector2(x, y).distance_to(k)
+				if d < 14.0: warp += (14.0 - d) * .6 * signf(y - k.y)
+			var ring := sin((y + warp) * .9) * .5 + .5
+			var v := .82 + ring * .14 + noise.get_noise_2d(x, y * 4.0) * .05 + rng.randf_range(-.015, .015)
+			img.set_pixel(x, y, _grey(clampf(v, 0.0, 1.0)))
+	img.generate_mipmaps()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = .55; m.metallic_specular = .55
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3(.9, 3.6, .9)
