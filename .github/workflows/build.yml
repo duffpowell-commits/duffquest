@@ -14,7 +14,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50 # the grill polish branch renders before/after at three sizes
     steps:
       - uses: actions/checkout@v4
       - name: Install Godot
@@ -195,6 +195,43 @@ jobs:
               if grep -E "SCRIPT ERROR|Parse Error" "preview-grill-footage-$name.log"; then exit 1; fi
               grep -Eq "GRILL_PACED_SECONDS .* phase=fryer grills=1" "preview-grill-footage-$name.log"
               if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/grill/$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/grill/$name.mp4" && rm "preview-renders/grill/$name.avi"; fi
+            done
+            # Grill visual polish: same touch geometry, timing band and pacing as the reviewed grill
+            # (fb867e29), plus before/after footage and stills from the same scripts.
+            polish_sha=fb867e29d8599a16982ebbb96654deaab780fcbd
+            git fetch --no-tags --depth=1 origin "$polish_sha"
+            polish_src="$(mktemp -d)/source"; git worktree add --detach "$polish_src" "$polish_sha"
+            polish_project="$(mktemp -d)/project"
+            (cd "$polish_src" && bash tools/after_work/prepare_full_day.sh "$polish_project")
+            cp "$preview/dump_grill_geometry.gd" "$polish_project/"
+            if ! timeout 600 godot --headless --path "$polish_project" --import > preview-grill-polish-base-import.log 2>&1; then
+              grep -q "loading_editor_layout" preview-grill-polish-base-import.log
+              test -d "$polish_project/.godot/imported"
+              echo "::warning::grill base import exited non-zero during editor shutdown after completing; continuing"
+            fi
+            if grep -E "SCRIPT ERROR|Parse Error" preview-grill-polish-base-import.log; then exit 1; fi
+            mkdir -p preview-renders/grill-polish
+            for size in 360x800 390x844 844x390; do
+              for v in before after; do
+                project="$polish_project"; [[ "$v" == before ]] || project="$preview"
+                xvfb-run -a timeout 300 godot --path "$project" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --script dump_grill_geometry.gd 2>&1 | grep '^GRILL_GEOMETRY' > "preview-grill-geo-$v-$size.txt"
+                xvfb-run -a timeout 900 godot --path "$project" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --fixed-fps 30 --script test_grill.gd -- "$PWD/preview-renders/grill-polish/$v-$size" > "preview-grill-polish-$v-$size.log" 2>&1
+                if grep -E "^FAIL|SCRIPT ERROR|Parse Error" "preview-grill-polish-$v-$size.log"; then exit 1; fi
+              done
+              test -s "preview-grill-geo-after-$size.txt"
+              cmp "preview-grill-geo-before-$size.txt" "preview-grill-geo-after-$size.txt"
+            done
+            cp "$polish_project/project.godot" "$RUNNER_TEMP/grill-base.project.godot.orig"
+            for o in landscape:844:390 portrait:390:844; do
+              IFS=: read -r name w h <<< "$o"
+              sed "s/^window\/size\/window_width_override=.*/window\/size\/window_width_override=$w/;s/^window\/size\/window_height_override=.*/window\/size\/window_height_override=$h/" "$RUNNER_TEMP/grill-base.project.godot.orig" > "$polish_project/project.godot"
+              xvfb-run -a timeout 600 godot --path "$polish_project" --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 30 --write-movie "$PWD/preview-renders/grill-polish/before-$name.avi" --script capture_grill.gd -- "$name" 2>&1 | tee "preview-grill-polish-footage-before-$name.log"
+              cp "$RUNNER_TEMP/grill-base.project.godot.orig" "$polish_project/project.godot"
+              grep -Eq "GRILL_PACED_SECONDS .* phase=fryer grills=1" "preview-grill-polish-footage-before-$name.log"
+              if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "preview-renders/grill-polish/before-$name.avi" -c:v libx264 -pix_fmt yuv420p -crf 23 "preview-renders/grill-polish/before-$name.mp4" && rm "preview-renders/grill-polish/before-$name.avi"; fi
+            done
+            for size in 390x844 844x390; do
+              xvfb-run -a timeout 300 godot --path "$polish_project" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --script bench_grill.gd 2>&1 | grep -E 'mean=' | sed "s/^/before $size /" | tee -a preview-renders/grill/bench.txt
             done
             for size in 390x844 844x390; do
               xvfb-run -a timeout 300 godot --path "$preview" --rendering-driver opengl3 --audio-driver Dummy --resolution "$size" --script bench_grill.gd 2>&1 | grep -E 'mean=' | sed "s/^/$size /" | tee -a preview-renders/grill/bench.txt
@@ -500,7 +537,7 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           TRES
           cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
-      - name: Export and sign separate one-time grill test app
+      - name: Export and sign separate one-time grill polish test app
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -510,36 +547,36 @@ jobs:
           preview="$work/project"
           bash tools/after_work/prepare_full_day.sh "$preview"
           old=com.duffpowell.duffquest.fulldaypreview
-          new=com.duffpowell.duffquest.fulldaypreview.grilltest
+          new=com.duffpowell.duffquest.fulldaypreview.grillpolishtest
           grep -Fx "package/unique_name=\"$old\"" "$preview/export_presets.cfg"
-          sed -i "s/^package\/unique_name=\"$old\"$/package\/unique_name=\"$new\"/;s/WRR Full Day Preview/WRR Full Day Grill Test/g" "$preview/export_presets.cfg" "$preview/project.godot"
+          sed -i "s/^package\/unique_name=\"$old\"$/package\/unique_name=\"$new\"/;s/WRR Full Day Preview/WRR Full Day Grill Polish Test/g" "$preview/export_presets.cfg" "$preview/project.godot"
           grep -Fx "package/unique_name=\"$new\"" "$preview/export_presets.cfg"
           grep -Fx 'package/signed=false' "$preview/export_presets.cfg"
-          mkdir -p "$PWD/preview-grill-test"
-          godot --headless --path "$preview" --import 2>&1 | tee preview-grill-test/import.log
-          ! grep -E "SCRIPT ERROR|Parse Error" preview-grill-test/import.log
-          godot --headless --path "$preview" --export-debug Android "$work/unsigned.apk" 2>&1 | tee preview-grill-test/export.log
-          ! grep -E "SCRIPT ERROR|Parse Error|Export failed" preview-grill-test/export.log
+          mkdir -p "$PWD/preview-grill-polish-test"
+          godot --headless --path "$preview" --import 2>&1 | tee preview-grill-polish-test/import.log
+          ! grep -E "SCRIPT ERROR|Parse Error" preview-grill-polish-test/import.log
+          godot --headless --path "$preview" --export-debug Android "$work/unsigned.apk" 2>&1 | tee preview-grill-polish-test/export.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Export failed" preview-grill-polish-test/export.log
           SDK="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
           # Use the existing fail-closed preview authority repair, scoped to the new test package only.
           for f in sign_preview.sh repair_preview_manifest.py; do
             sed "s/com.duffpowell.duffquest.fulldaypreview/$new/g" "tools/after_work/$f" > "$work/$f"
           done
           export WRR_PREVIEW_DEBUG_PASSWORD="$(openssl rand -hex 24)"
-          keytool -genkeypair -keystore "$work/test.keystore" -storepass:env WRR_PREVIEW_DEBUG_PASSWORD -keypass:env WRR_PREVIEW_DEBUG_PASSWORD -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=WRR isolated one-time grill test, O=3 Eyed Fox Studios"
-          bash "$work/sign_preview.sh" "${SDK%/}" "$work/unsigned.apk" "$work/test.keystore" "$PWD/preview-grill-test/wrr-full-day-grill-test.apk" | tee preview-grill-test/signature.txt
+          keytool -genkeypair -keystore "$work/test.keystore" -storepass:env WRR_PREVIEW_DEBUG_PASSWORD -keypass:env WRR_PREVIEW_DEBUG_PASSWORD -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=WRR isolated one-time grill polish test, O=3 Eyed Fox Studios"
+          bash "$work/sign_preview.sh" "${SDK%/}" "$work/unsigned.apk" "$work/test.keystore" "$PWD/preview-grill-polish-test/wrr-full-day-grill-polish-test.apk" | tee preview-grill-polish-test/signature.txt
           unset WRR_PREVIEW_DEBUG_PASSWORD
-          "${SDK}aapt" dump badging preview-grill-test/wrr-full-day-grill-test.apk > preview-grill-test/badging.txt
-          grep -F "package: name='$new'" preview-grill-test/badging.txt
-          grep -q '^application-debuggable' preview-grill-test/badging.txt
-          unzip -tq preview-grill-test/wrr-full-day-grill-test.apk
-          printf '%s\n' "$(git rev-parse HEAD)" > preview-grill-test/source-commit.txt
-          printf '%s\n' 'One-time isolated test install. Original app/save untouched. Not upgrade-compatible; no retained test signing key.' > preview-grill-test/INSTALL.txt
-          (cd preview-grill-test && sha256sum wrr-full-day-grill-test.apk > SHA256SUMS)
+          "${SDK}aapt" dump badging preview-grill-polish-test/wrr-full-day-grill-polish-test.apk > preview-grill-polish-test/badging.txt
+          grep -F "package: name='$new'" preview-grill-polish-test/badging.txt
+          grep -q '^application-debuggable' preview-grill-polish-test/badging.txt
+          unzip -tq preview-grill-polish-test/wrr-full-day-grill-polish-test.apk
+          printf '%s\n' "$(git rev-parse HEAD)" > preview-grill-polish-test/source-commit.txt
+          printf '%s\n' 'One-time isolated test install. Original app/save untouched. Not upgrade-compatible; no retained test signing key.' > preview-grill-polish-test/INSTALL.txt
+          (cd preview-grill-polish-test && sha256sum wrr-full-day-grill-polish-test.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: wrr-full-day-grill-test-${{ github.sha }}
-          path: preview-grill-test/
+          name: wrr-full-day-grill-polish-test-${{ github.sha }}
+          path: preview-grill-polish-test/
           if-no-files-found: error
           retention-days: 7
 

@@ -170,3 +170,31 @@ Branch `ccr-27ed726e-asiij3`, starts at dish-pit polish PR #243 head `160254671e
 - `bench_grill.gd`: perf (same method as `bench_sink.gd`). `capture_grill.gd`: footage.
 
 CI runs `test_grill.gd` headless and rendered at 360×800, 390×844 and 844×390 on every branch that stages the preview. On this branch only it also checks `dish_sink.gd` is byte-identical to `16025467` and its touch geometry dump is identical at all three sizes, records portrait and landscape grill footage plus a perf bench, and packages only `com.duffpowell.duffquest.fulldaypreview.grilltest` ("WRR Full Day Grill Test") with a disposable signing key and its own app data, so it installs beside the earlier previews without overwriting them. No production export, release, itch or pages. Not upgrade-compatible.
+
+## Grill visual polish (Dec 1)
+
+Same branch as the grill (`ccr-27ed726e-asiij3`, PR #244), on top of the reviewed grill head `fb867e29`. This is a visual-only pass on the grill screen. Gameplay, timing, the gold band, touch targets, accessibility, rewards and saves are unchanged.
+
+**What changed (in `grill_station.gd` draw code and `station_palette.gd`):**
+- **Patties:** each has an irregular hand-pressed outline, fixed per patty. They carry ground-beef grain from a baked 96×96 luminance texture, `P.ground_beef()`, which is multiplied by the doneness colour so one tiny texture covers raw, browned and seared meat. There's a visible side wall, and the crust browns in from the edge as the meter climbs. The browning ramp is built from palette tones: raw pink, then golden toast-brown, then deep patty brown, then char. Char flecks appear once the crust sets. Juice beads pool on the raw top just before flip time.
+- **Grill marks:** four tapered, slightly wavy strokes running along the bars, broken in places, darker the longer side 1 sat.
+- **Grate:** worn cast-iron bars from a baked 128×16 texture, `P.cast_iron()`, with pits and rust freckles. The middle of each bar is worn brighter, a highlight runs along the seasoned top, and the undersides catch the ember glow. There are grease beads with a pin of light, a flickering fire bed with embers, and a warm heat reflection on the housing lip.
+- **Steam:** at most 10–14 soft drifting wisps, a little busier as it cooks, with a small puff when the flipped patty lands. It replaces the old smoke discs, which washed out the patty.
+- **Flip:** a worn steel spatula slides under the patty, which lifts, turns edge-on and lands on the seared face with a slight squash. The shadow stays on the grate. The old face shows for the first half of the flip. It runs 0.45 s and is visual only. The state changes on the tap exactly as before.
+- **Plating:** the waiting raw patties sit on butcher paper. A plated patty sits on a toasted bun heel with a ruffle of lettuce, the seared face, grill marks and a juice glisten.
+- **High contrast:** grey-scale grain, white outlines and white sear marks. The yellow band and hatched char zone are unchanged.
+- **Assets:** Foxboard's game-art outputs were checked. Its grill (`rush-st-grill`) is a flat-top griddle, and its burger (`rush-dish-burger`) is a stacked cheeseburger. Both are bold flat-vector three-quarter icons that don't fit a top-down grate, so everything here is procedural: two small textures baked once and cached, no new asset files, no paid tools. `P.ground_beef()` and `P.cast_iron()` are shared, so the fryer can reuse them.
+
+**Unchanged, and how it's checked:**
+- `dump_grill_geometry.gd` prints the meter, tray, grate, plate, patty spots, buttons, radius, the patty hit test and every timing constant. Its output is identical to `fb867e29` at 360×800, 390×844 and 844×390, and CI fails if it differs.
+- Paced footage still finishes in 26.6 s landscape and 26.3 s portrait (`phase=fryer grills=1`), the same as before.
+- Visual-only state uses the separate `vfx` RNG. Nothing gameplay reads was touched.
+
+**Local verification (Dec 1, Godot 4.7.2):**
+- Rendered at all three sizes: `test_grill` 81 each, before and after. `test_dish_sink` 67 each. `test_day_scene` 327 each, with uninterrupted vs resumed day identical.
+- Headless: `test_3d` 66, `test_motion` 11, `test_dish_sink` 42, `test_grill` 50, `test_day_scene` 147.
+- Model: `test_full_day` 109, `test_loop` 36, `test_ui` 12. Root `tools/test.sh` ALL PASS. Porch smoke 159.
+- Before/after engine stills for side 1, band, side 2, plated, high contrast with large text, and rotated, at all three sizes, plus comparison sheets, a flip sequence and after-footage, are in `docs/renders/full-day-preview/grill-polish/`.
+- Perf (llvmpipe, 120 warmed frames, two rounds): with the grill open, draws go 65 → 71 in portrait and 78 → 84 in landscape, about +530 primitives. Mean frame time is +0.4–1.5 ms in portrait and +2.7–3.7 ms in landscape. The kitchen-only frames, which are unchanged, swing up to 2.7 ms between rounds on this software renderer. This is not an S26 number.
+
+CI renders the same before/after comparison and diffs the grill geometry on this branch. It packages **`com.duffpowell.duffquest.fulldaypreview.grillpolishtest`** ("WRR Full Day Grill Polish Test") with a disposable key, so it installs beside the first grill test. No production export, release, itch or pages.
