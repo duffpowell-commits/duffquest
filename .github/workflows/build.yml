@@ -63,7 +63,14 @@ jobs:
           git fetch --no-tags --depth=1 origin 2f0df832b92bf51ff59286dc851ee9f8051240b9
           preview="$(mktemp -d)/project"
           bash tools/after_work/prepare_full_day.sh "$preview"
-          timeout 600 godot --headless --path "$preview" --import 2>&1 | tee preview-import.log
+          # Godot can abort in editor shutdown (Android adb poller, exit 134) after a finished import
+          # (runs 46543047637, 46552704301). Accept that exit only when the import provably completed.
+          if ! timeout 600 godot --headless --path "$preview" --import > preview-import.log 2>&1; then
+            grep -q "loading_editor_layout" preview-import.log
+            test -d "$preview/.godot/imported"
+            ! grep -E "SCRIPT ERROR|Parse Error" preview-import.log
+            echo "::warning::preview import exited non-zero during editor shutdown after completing; continuing"
+          fi
           ! grep -E "SCRIPT ERROR|Parse Error" preview-import.log
           # Parse every isolated template in the root where its res:// dependencies actually exist.
           for f in $(git ls-files 'tools/after_work/three_d/*.gd' 'tools/after_work/full_day/*.gd'); do
