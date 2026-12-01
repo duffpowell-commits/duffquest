@@ -441,3 +441,13 @@ The close card's grade now comes from how the six kitchen stations actually went
 - **Prep can't lower the grade, on purpose.** The FIFO prep station is a swap puzzle: drag a tub onto another slot, or tap two tubs, to swap them. Every swap is allowed, so there is no wrong move to count; the only cost is time. Its score is always 1.0 (`MINOR_COST.prep` is 0). If prep ever gets real mistakes, give it a cost then.
 - **Shortcut money:** `?station=X` starts a fresh day and plays every step before X through `choose()`. So `?station=evening` arrives after clock-out with $80 and 38 energy, the same as a real day at that point.
 - **Checking a real grade in play without a full day:** use `?station=salad` or `?station=pass`, then make mistakes there. Stations skipped by the shortcut use the fixture score, so the close card names the station you played as "Roughest", with your counts.
+
+**7 AM wake showed the night skyline (lane B found it, Dec 1):**
+- **Cause:** `apartment_preview.gd` was written for the evening-only After Work preview. There, the only morning is the finished night, so it swapped to `morning_window` only when `state.finished` was true. The full day reuses it and starts at 7 AM, which isn't a finished night. This isn't a staged-vs-pinned difference: the staged copy matches the repo file.
+- **Fix:** `apartment_preview.gd` gets an overridable `daylight()` that returns `state.finished`, so the After Work preview behaves exactly as before. `day_scene.gd` overrides it to `finished or phase in ["ready","travel"]`: morning light from waking until the bus, night after the late shift, and morning again the next day.
+- **Checks in `test_day_scene`:**
+  - "the 7 AM wake shows the morning window, not the night skyline": failed on `d41e90e7`.
+  - "replay wakes to the morning window"
+  - "after the late shift the window is night again"
+  - "the next morning shows the morning window"
+- **Renders:** `docs/renders/full-day-preview/wake/` (before and after, 390×844).

@@ -500,6 +500,8 @@ func reset_preview() -> void:
 	if salad_open: salad_open = false; salad.close()
 	if pass_open: pass_open = false; pass_ui.close()
 	super.reset_preview(); sync_zone(); player.position = WAKE; status = "7 AM. Get ready first."; refresh()
+## The day starts at 7 AM: morning light from waking until the drive to work, and again the next morning.
+func daylight() -> bool: return loop.state.finished or loop.state.phase in ["ready","travel"]
 func refresh() -> void:
 	if nearest != "" and not active_spots().has(nearest): nearest = ""
 	super.refresh()
