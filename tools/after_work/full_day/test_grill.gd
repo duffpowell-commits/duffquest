@@ -181,8 +181,18 @@ func run() -> void:
 	await open_at_grill()
 	g = s.grill
 	check("cold resume starts a fresh patty on the tray",s.grill_open and g.plated == 1 and g.stage == g.Stage.TRAY and g.cook == 0.0)
+	# A system-cancelled touch (gesture nav, incoming call) over the grate is not a drop.
+	var cp: Vector2 = g.patty_pos
+	touch(cp,true); await process_frame
+	for i in 6: await drag_to(cp.lerp(g.grill_spot(),float(i+1)/6))
+	var ce := InputEventScreenTouch.new(); ce.index = 2; ce.pressed = false; ce.canceled = true; ce.position = to_screen(g.grill_spot()); Input.parse_input_event(ce); Input.flush_buffered_events(); await frames(2)
+	check("cancelled touch doesn't place the patty",g.stage == g.Stage.TRAY and g.pointer == -99 and not g.holding)
 	# Rotate mid-patty (rendered only): layout re-seats, progress survives.
 	await tap(g.tap_button); await frames(5)
+	# One long frame (rotation hitch, GC pause) can't jump the meter past the band.
+	var before_hitch: float = g.cook
+	g._process(5.0)
+	check("a long frame can't skip the band",g.stage == g.Stage.SIDE1 and g.cook - before_hitch <= .011)
 	if rendered():
 		var old := root.size
 		root.size = Vector2i(old.y,old.x); DisplayServer.window_set_size(root.size); await frames(8)

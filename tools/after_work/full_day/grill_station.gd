@@ -281,7 +281,10 @@ func burn() -> void:
 func _gui_input(e: InputEvent) -> void:
 	if frozen or completed: accept_event(); return
 	var id := -99; var pressed := false; var moved := false; var p := Vector2.ZERO
-	if e is InputEventScreenTouch: id = e.index; pressed = e.pressed; p = e.position
+	if e is InputEventScreenTouch:
+		id = e.index; pressed = e.pressed; p = e.position
+		# A system-cancelled touch (gesture nav, call) is not a drop: put the patty back, do nothing.
+		if e.canceled and id == pointer: accept_event(); release_pointer(); return
 	elif e is InputEventScreenDrag: id = e.index; moved = true; p = e.position
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION: id = -2; pressed = e.pressed; p = e.position
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION and pointer == -2: id = -2; moved = true; p = e.position
@@ -324,7 +327,8 @@ func _process(delta: float) -> void:
 		if not holding: patty_pos = patty_pos.lerp(patty_goal, minf(1.0, delta * 12.0))
 		if on_grill():
 			var was := cook
-			cook += delta / SIDE_SECONDS[stage - 1]
+			# Capped step: one long frame (rotation hitch, GC) can't skip the gold band and burn the patty.
+			cook += minf(delta, .1) / SIDE_SECONDS[stage - 1]
 			if was < BAND.x and cook >= BAND.x:
 				band_flash = 1.0; ding.play()
 				if queued: act()
