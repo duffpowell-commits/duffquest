@@ -47,6 +47,12 @@ Also: cheddar shreds are brighter and thicker with a thinner brown line, so they
 read at 360x800: the HUD's display face (Baloo 2 ExtraBold), size 44 -> 56 (still inside each board), warm cream text
 with a dark outline. Same nodes, positions and boards; draw count unchanged. Render: `station_signs_before_after.png`.
 
+## Close review: restaurant front and apartment furniture (batch 6b)
+`art_shots.gd -- <out> <tag> close` adds four close review cameras (both booth rows, the couch, the bed), capture-only.
+`close_review_restaurant_apartment.png` compares 0812ec70 with the current art. Booth vinyl, table grain, couch cushions
+and the bed read well up close. The flattest thing left is the dining-room window glass (plain blue-grey panes). That's
+marginal, so it's left as it is under the "fix only what's clearly weak" rule. No art change in this step.
+
 ## Pre-baked textures
 `kitchen_dress.gd` used to build its five textures pixel by pixel when the kitchen loaded (about 110 ms on a desktop,
 more on a phone). They are now baked to `art/kitchen_tex/*.png`, each with a minimal `.import` that turns mipmaps on.
