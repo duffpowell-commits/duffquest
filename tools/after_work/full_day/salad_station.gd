@@ -342,7 +342,7 @@ func draw_dressing(c: Vector2, rr: float, bin: int, bounce: float, hc: bool, fr:
 	var ranch := bin == 4
 	var base := Color("#f3ecdc") if ranch else Color("#6e2e16", .82)
 	var dark := base.darkened(.22) if ranch else Color("#3a160c", .85)
-	var w := maxf(2.6, rr * .045) * bounce * (1.0 if ranch else .55)
+	var w := maxf(2.6, rr * .045) * bounce * (1.0 if ranch else (.42 if hc else .55))
 	var phase := fr.randf() * TAU
 	var path := PackedVector2Array(); var widths := PackedFloat32Array()
 	for j in 3: # three passes of the squeeze bottle / spoon across the bowl
@@ -354,12 +354,12 @@ func draw_dressing(c: Vector2, rr: float, bin: int, bounce: float, hc: bool, fr:
 			path.append(c + Vector2(x, y) * bounce)
 			widths.append(w * (.55 + .7 * absf(sin(t * PI * 3.0 + j))) * fr.randf_range(.85, 1.15))
 	var pools := []
-	for i in (5 if ranch else 8): pools.append([path[fr.randi_range(0, path.size() - 1)] + (Vector2.ZERO if ranch else Vector2(fr.randf_range(-.2, .2), fr.randf_range(-.2, .2)) * rr), w * fr.randf_range(1.4, 2.1)])
+	for i in (5 if ranch else (4 if hc else 8)): pools.append([path[fr.randi_range(0, path.size() - 1)] + (Vector2.ZERO if ranch else Vector2(fr.randf_range(-.2, .2), fr.randf_range(-.2, .2)) * rr), w * fr.randf_range(1.4, 2.1)])
 	# Outline (high contrast) or soft shadow (normal) under the ribbon, then the ribbon and pools.
 	for i in path.size():
-		if hc: draw_circle(path[i], widths[i] + 2.0, Color.BLACK)
+		if hc: draw_circle(path[i], widths[i] + (2.0 if ranch else 1.0), Color.WHITE if not ranch else Color.BLACK) # balsamic on dark leaves needs a light edge
 		else: draw_circle(path[i] + Vector2(0, 1.5), widths[i], Color(0, 0, 0, .18))
-	for p in pools: draw_circle(p[0], p[1] + (2.0 if hc else 0.0), Color.BLACK if hc else Color(0, 0, 0, .15))
+	for p in pools: draw_circle(p[0], p[1] + ((2.0 if ranch else 1.0) if hc else 0.0), (Color.BLACK if ranch else Color.WHITE) if hc else Color(0, 0, 0, .15))
 	for i in path.size(): draw_circle(path[i], widths[i], base if i % 3 else dark.lerp(base, .6))
 	for p in pools: draw_circle(p[0], p[1], base)
 	# Wet sheen on the upper edge, then flecks (ranch herbs / vinaigrette oil beads).

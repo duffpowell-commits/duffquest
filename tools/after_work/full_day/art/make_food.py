@@ -336,9 +336,9 @@ def cheddar_shreds(c, n, x0, x1, y0, h, seed):
 
 def make_cheddar_bits():
     """Scatter piece for bowls and prep tubs: a tight clump of thick curled orange shreds."""
-    c = Canvas(); cheddar_shreds(c, 22, 24, 168, 96, 70, 11)
+    c = Canvas(); cheddar_shreds(c, 30, 20, 172, 70, 90, 11)
     # A small cut cube on top, so a clump reads as cheese even where shreds blur at tub size.
-    x, y, r = 96, 70, 46
+    x, y, r = 96, 78, 30
     top_ = c.mask([(x - r, y - r * .35), (x, y - r * .8), (x + r, y - r * .35), (x, y + r * .1)])
     left_ = c.mask([(x - r, y - r * .35), (x, y + r * .1), (x, y + r * .95), (x - r, y + r * .5)])
     right_ = c.mask([(x, y + r * .1), (x + r, y - r * .35), (x + r, y + r * .5), (x, y + r * .95)])
