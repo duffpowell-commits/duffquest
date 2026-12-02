@@ -195,7 +195,7 @@ func update_text() -> void:
 		tap_button.text = "Tap: plate %s" % BINS[next_item()].to_lower()
 	tap_button.disabled = false
 
-func say(text: String) -> void: hint.text = text
+func say(text: String) -> void: hint.text = text; quip_left = 0.0 # a new line wins over the round quip
 
 func freeze(on: bool) -> void:
 	frozen = on; release_pointer()

@@ -42,8 +42,11 @@ var shortcut := false
 ## the old fixture score. Results are recorded once per station and saved as raw counts, recomputed on load.
 const GRADED := ["prep","wash","grill","fryer","salad","pass"]
 const FIXTURE_SCORE := .86
-const MINOR_COST := {"prep": 0.0, "wash": .05, "grill": .06, "fryer": .06, "salad": .06, "pass": .06}
-const BURN_COST := .15
+## Tightened Dec 2 (Duff, via the studio board): clean = S, 4 minor slips = A, 16 deliberate wrong picks = B or lower,
+## burns weigh more. Shift.grade_for's thresholds (shared with the main game) are unchanged; only these costs and the floor.
+const MINOR_COST := {"prep": 0.0, "wash": .10, "grill": .13, "fryer": .13, "salad": .13, "pass": .13}
+const BURN_COST := .30
+const STATION_FLOOR := .30
 var station_results := {} # id -> {"misses": int, "burns": int}
 ## Mistakes made so far at the station of the current phase. Saved with the day, so a cold reload keeps them;
 ## cleared whenever the phase moves on, so a new day (or a Replay) never inherits an old station's penalties.
@@ -52,7 +55,7 @@ var station_marks := {"misses": 0, "burns": 0}
 var open_station := ""
 static func station_score(id: String, misses: int, burns: int) -> float:
 	var minor := maxi(0, misses - burns) # stations count a burn as a miss too; charge it once, as a burn
-	return clampf(1.0 - MINOR_COST.get(id, .06) * minor - BURN_COST * burns, .55, 1.0)
+	return clampf(1.0 - MINOR_COST.get(id, .13) * minor - BURN_COST * burns, STATION_FLOOR, 1.0)
 ## Once per station, only while it's the current task and before its reward: no duplicate penalties.
 func record_station_result(id: String, misses: int, burns := 0) -> bool:
 	if state.finished or state.phase != id or not id in GRADED or station_results.has(id): return false

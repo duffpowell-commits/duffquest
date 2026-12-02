@@ -501,3 +501,39 @@ The close card's grade now comes from how the six kitchen stations actually went
   - The slips chip hides as soon as a station closes.
   - A finished round's quip ("Table 4 out…", "One shelf rotated…") shows for 2.5 s, then the next round's own hint returns (`QUIP_SECONDS` in prep, dish pit, fryer, salad and pass; the grill stays byte-identical to dfcc670 by gate, and its quip already ends with the next step's hint).
 - **The web full-day check now also taps Replay day on the next-morning card.**
+
+**Grade curve tightened (Duff's Dec 2 approval, via the studio board):**
+- **Targets:** a clean day = S, 4 minor slips = A, 16 deliberate wrong picks = B or lower, and burns weigh more.
+- **What changed** (`day.gd`):
+
+| Constant | Before | Now |
+|---|---|---|
+| `MINOR_COST`, per slip | 0.06 (dish pit 0.05) | **0.13** (dish pit 0.10; prep still 0) |
+| `BURN_COST` | 0.15 | **0.30** |
+| `STATION_FLOOR` | 0.55 | **0.30** |
+
+- **What stayed the same:** `Shift.grade_for`'s thresholds, which are shared with the main game (S ≥ .92, A ≥ .80, B ≥ .65, C ≥ .50); pay, fixed at $72; and the save format.
+- **0.13, not 0.12:** at 0.12, 4 slips lands exactly on .92 and rounding decides between S and A.
+
+| Example day (all six stations played) | Score | Grade |
+|---|---|---|
+| Clean | 100.0% | S |
+| 1 slip | 97.8% | S |
+| 4 slips (2 salad + 2 pass) | 91.3% | **A** |
+| 4 slips at one station | 91.3% | A |
+| 8 slips (4 + 4) | 82.7% | A |
+| 16 wrong picks (8 salad + 8 pass) | 76.7% | **B** |
+| 1 burn | 95.0% | S |
+| 2 burns (grill + fryer) | 90.0% | A |
+| Mixed: 2 burns, 3 salad slips, 2 dish-pit slips | 80.2% | A |
+
+- **Checks:** `test_full_day` asserts each row through the real result path, plus "a burn costs more than a slip" and pay of $72 in every case. A shortcut day still scores skipped stations at the 0.86 fixture.
+
+**The rest of this batch:**
+- **Evening:** the line says "Next: Sleep at the bed when you're done", a gold arrow points to the Bed, and tap-to-walk takes you there. At the bed the line says "You're here: tap Use Bed". Checked in `test_day_scene`.
+- **Close card:**
+  - "6 stations graded" replaces "8 station records".
+  - "-5 rapport (long shift)" replaces "(late night)" (the lead approved; it's 5:45 PM).
+- **Slips chip:** in portrait it sits inside the opaque top bar, so it no longer covers the kitchen's "ORDER UP" sign. Checked in `test_pass`.
+- **Feedback lines:** a station saying something new (`say()`, the dish-pit slip line) cancels the round-quip timer, so a slip or early-lift line is no longer replaced early. This was the fresh-eyes note.
+- **Settings:** Text and Contrast each change only their own setting. Checked in `test_day_scene`.

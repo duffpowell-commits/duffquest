@@ -319,7 +319,7 @@ func finish_drag() -> void:
 		if step == Step.RACK:
 			if in_rack(): rack_plate()
 			elif rack_drag_from != Vector2.INF and rack_drag_far:
-				misses += 1; hint.text = SLIP_LINE; clink.pitch_scale = .55; clink.play()
+				misses += 1; hint.text = SLIP_LINE; quip_left = 0.0; clink.pitch_scale = .55; clink.play()
 		rack_drag_from = Vector2.INF; rack_drag_far = false
 
 func scrub_sample(p: Vector2) -> void:
