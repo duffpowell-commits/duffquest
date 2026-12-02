@@ -34,6 +34,7 @@ static func apply(kitchen: Node3D) -> void:
 	var ivory: StandardMaterial3D = kitchen.get("ivory")
 	if ivory: ivory.metallic_specular = .6 # glazed tile and plates catch the lamps
 	appliance_detail(kitchen)
+	station_signs(kitchen)
 	# Heat-lamp warmth: same three lamps, a little stronger and longer, so the line pools warm against the cool fill.
 	for l in kitchen.find_children("*", "OmniLight3D", true, false):
 		var lamp := l as OmniLight3D
@@ -247,3 +248,17 @@ static func appliance_detail(kitchen: Node3D) -> void:
 				kitchen.box(g, Vector3(x + w * .5 - .22, .885, z + .01), Vector3(.2, .07, .014), dark) # cooler readout
 				kitchen.box(g, Vector3(x + w * .5 - .17, .885, z + .018), Vector3(.05, .025, .008), red)
 	kitchen.batch_static(g)
+
+## Station signs (GRILL, FRYER, SAUTÉ, COLD PREP, PASS): the builder's Label3D on its dark board, made readable at
+## 360x800 with the game's display face, a larger size that still fits each board, warm cream text and a dark outline.
+## Same nodes, positions and boards; draw-only.
+static func station_signs(kitchen: Node3D) -> void:
+	const FACE := "res://assets/fonts/Baloo2-ExtraBold.ttf" # the HUD's display face (ui_style.gd)
+	var face: Font = load(FACE) if ResourceLoader.exists(FACE) else null
+	for n in kitchen.find_children("*", "Label3D", true, false):
+		var l := n as Label3D
+		if face: l.font = face
+		l.font_size = 56
+		l.modulate = Color("#ffe7b8")
+		l.outline_size = 10
+		l.outline_modulate = Color("#1a1210")

@@ -42,6 +42,11 @@ sizes) and `appliance_detail_zoom.png`.
 Also: cheddar shreds are brighter and thicker with a thinner brown line, so they read as cheese at 360x800
 (`salad_cheddar_360x800.png`), and the unused `tomato_slices.png` sprite is dropped.
 
+## Station signs (batch 6)
+`kitchen_dress.gd` `station_signs()` restyles the builder's Label3D signs (GRILL, FRYER, SAUTÉ, COLD PREP, PASS) so they
+read at 360x800: the HUD's display face (Baloo 2 ExtraBold), size 44 -> 56 (still inside each board), warm cream text
+with a dark outline. Same nodes, positions and boards; draw count unchanged. Render: `station_signs_before_after.png`.
+
 ## Pre-baked textures
 `kitchen_dress.gd` used to build its five textures pixel by pixel when the kitchen loaded (about 110 ms on a desktop,
 more on a phone). They are now baked to `art/kitchen_tex/*.png`, each with a minimal `.import` that turns mipmaps on.
