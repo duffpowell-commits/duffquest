@@ -310,7 +310,8 @@ func slip_station():
 func update_slip_chip() -> void:
 	if not slip_chip: return
 	var st = slip_station()
-	if st == null or paused_preview: slip_chip.hide(); slip_shown = ""; return
+	# Gone as soon as the station closes (it used to sit over Save/Reset through the closing beat).
+	if st == null or paused_preview or station_closing != "": slip_chip.hide(); slip_shown = ""; return
 	var b: int = st.burns if "burns" in st else 0
 	var text := "No slips yet" if st.misses == 0 else Day.result_words({"misses":st.misses,"burns":b})
 	if text != slip_label.text:
@@ -518,7 +519,7 @@ func update_card() -> void:
 		confirm.text = "Keep sending" if sent else "Work the pass"
 	if pending == "close":
 		var g: Dictionary = loop.grade_summary()
-		card_body.text = "Grade %s  (%d%%)  |  8 station records\n%s\n+$72 pay (fixed)  |  -20 energy  |  -5 rapport (late night)" % [g.grade, int(round(g.avg * 100.0)), g.note]
+		card_body.text = "Grade %s  (%d%%)  |  8 station records\n%s\n+$72 pay (fixed)  |  -20 energy  |  -5 rapport (late night)" % [g.grade, int(round(g.avg * 100.0)), loop.breakdown()]
 		if loop.shortcut: card_body.text += "\nReview shortcut: earlier stations auto-completed."
 		confirm.text = "Collect pay"
 ## Mistakes at a station live in the day loop: a reload restores them, a new day starts clean.
@@ -541,6 +542,9 @@ func marks_changed() -> bool:
 			return pair[1].misses != int(loop.station_marks.misses) or b != int(loop.station_marks.burns)
 	return false
 ## After a reload inside a station: open it again at its saved round and say what was kept.
+const LOST_ON_RELOAD := {"prep":"This shelf starts over.","wash":"The plate in your hands went back in the stack.",
+	"grill":"The patty on the grill was lost; start this one again.","fryer":"The basket in the oil was lost; drop a fresh one.",
+	"salad":"The half-built bowl was tossed; build it again.","pass":"The half-plated ticket was cleared; plate it again."}
 func reopen_station() -> void:
 	var id: String = loop.open_station
 	if id == "" or id != loop.state.phase or loop.state.finished: return
@@ -554,7 +558,9 @@ func reopen_station() -> void:
 		"pass": open_pass()
 	var st = {"wash":sink,"grill":grill,"fryer":fryer,"prep":prep,"salad":salad,"pass":pass_ui}[id]
 	var m := int(loop.station_marks.misses); var b := int(loop.station_marks.burns)
-	st.hint.text = "Picked up where you left off." if m == 0 else "Picked up where you left off: %s so far." % Day.result_words({"misses":m,"burns":b})
+	# Finished rounds and slips survive a reload; the round in progress doesn't. Say so, so it doesn't read as a bug.
+	var kept := "" if m == 0 else " (%s so far)" % Day.result_words({"misses":m,"burns":b})
+	st.hint.text = "Picked up where you left off%s. %s" % [kept,LOST_ON_RELOAD[id]]
 func checkpoint() -> void:
 	keep_marks(); super.checkpoint()
 func open_sink() -> void:

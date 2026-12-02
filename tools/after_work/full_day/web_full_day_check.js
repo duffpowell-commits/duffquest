@@ -81,5 +81,6 @@ const BUDGET = { prep: 20, wash: 45, grill: 75, fryer: 75, salad: 12, pass: 12 }
     await sleep(3000); await shot(`${leg.id}-done`);
   }
   await sleep(3000); await shot('morning');
+  await tap(270, 795); await sleep(4000); await shot('replay');   // Replay day: back to a fresh 7 AM
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -491,3 +491,13 @@ The close card's grade now comes from how the six kitchen stations actually went
 - **The first tap acts.** The station opens on the release of the Use tap, so the opening-tap shield only has to cover that same gesture. It is now 0.12 s of real time; before, it counted 0.3 s of physics time, which a slow device stretched over the player's first real tap.
 - **Every counted mistake is visible.** A slips chip next to Settings shows "No slips yet", then "1 slip" or "1 burnt, 2 slips", and flashes on each new one at every graded station. It reads the station's own counter, so it covers every `misses += 1`. The pass and salad already said a line per wrong pick, but repeated lines were easy to miss. Checks in test_pass (wrong burger, a real tap) and test_salad.
 - **Nits:** `record_route.gd` is excluded from the web preset too. The fryer-test APK's launcher label is "WRR Full Day Preview" (CI checks the badging); its package id is unchanged.
+
+**Blitzo's play on ab6f6fa (7/10, his first full fresh-save day):**
+- **Card and line agree on the grade.** The clock-out line was hard-coded "Clock out. Grade A…" from before grading existed, while the card showed S (96%). It's now `Day.close_line()`, built from `grade_summary()`, and resume rewrites it after the results load. Checks: the line names the card's grade (clean, 2-2 tie, rough B), and still does after a reload.
+- **Per-station breakdown on the close card** (`Day.breakdown()`): e.g. "Salad 2 slips, Pass 2 slips, others clean." or "Fryer 3 burnt, 6 slips, …". A tie no longer reads as if one station was clean. Stations a review shortcut skipped aren't listed. The grade curve is unchanged (Duff's call): 4 slips is still S at 96%.
+- **A reload mid-round says what was lost.** The reopened station says e.g. "Picked up where you left off (3 slips so far). The patty on the grill was lost; start this one again." (`LOST_ON_RELOAD`). Finished rounds and slips are kept; the cook step itself isn't saved (lead's call for this round).
+- **Stale lines.**
+  - After the pass, the notice says "Next: Clock out at the Pass" with the Use prompt.
+  - The slips chip hides as soon as a station closes.
+  - A finished round's quip ("Table 4 out…", "One shelf rotated…") shows for 2.5 s, then the next round's own hint returns (`QUIP_SECONDS` in each station).
+- **The web full-day check now also taps Replay day on the next-morning card.**

@@ -311,9 +311,14 @@ func run() -> void:
 			if id == "travel":
 				check("kitchen and line cook outfit",s.in_kitchen and s.actor.has_meta("line_cook_apron"))
 				if replay_index == 0: await snap("02-kitchen-arrival")
+			if id == "pass":
+				await phys(3)
+				check("after the pass the line says clock out, not walk to the pass (%s)" % s.notice.text.get_slice("\n",0),s.notice.text.begins_with("Next: " + s.GOALS.close) and s.prompt.visible and s.prompt.text == "Use Clock out")
+				check("the slips chip is gone once the station closes",not s.slip_chip.visible)
 			if id == "close":
 				check("pay and fatigue exactly once",s.loop.state.cash == 80 and s.loop.state.energy == 38 and s.loop.state.shift_pay == 72 and s.loop.state.stations.size() == 8)
 				check("a clean big-button shift grades S from all six stations, pay still fixed",s.loop.state.grade == "S" and s.loop.station_results.size() == 6)
+				check("the clock-out line names the card's grade",s.loop.state.last.contains("Grade %s." % s.loop.state.grade))
 			if id == "home": check("home and original outfit restored",not s.in_kitchen and not s.actor.has_meta("line_cook_apron"))
 			if id == "home": check("after the late shift the window is night again",not s.morning_light and s.window_material.albedo_texture == s.evening_window)
 			if id == "bed": check("the next morning shows the morning window",s.morning_light and s.window_material.albedo_texture == s.morning_window)

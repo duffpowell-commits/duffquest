@@ -193,7 +193,7 @@ func run() -> void:
 	check("cold resume reopens the fryer where it left off: fryer still pending, one basket plated",s.loop.state == before and s.loop.fryer_plated == 1 and s.fryer_open and s.player.position.distance_to(pos) < .12)
 	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
 	check("a cold reload keeps the fryer slips and burns",s.fryer.misses == m_before + 3 and s.fryer.burns == b_before + 1)
-	check("the reopened station says what was kept",s.fryer.hint.text.begins_with("Picked up where you left off:") and "so far" in s.fryer.hint.text)
+	check("the reopened station says what was kept and what was lost (%s)" % s.fryer.hint.text,s.fryer.hint.text.begins_with("Picked up where you left off (") and "so far" in s.fryer.hint.text and s.LOST_ON_RELOAD["fryer"] in s.fryer.hint.text)
 	s.fryer.misses = m_before; s.fryer.burns = b_before; await physics_frame; await physics_frame
 	f = s.fryer
 	check("cold resume starts a fresh basket on the rack",s.fryer_open and f.plated == 1 and f.stage == f.Stage.RACK and f.cook == 0.0)

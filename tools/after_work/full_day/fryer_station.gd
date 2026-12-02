@@ -75,6 +75,10 @@ var shake := 0.0
 var toss_anim := 0.0
 var tag_text := ""
 
+## The quip for a finished round shows briefly, then the next round's own hint comes back (it used to linger
+## into the next shelf/ticket, e.g. "Table 4 out" over Table 7).
+const QUIP_SECONDS := 2.5
+var quip_left := 0.0
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED # baked fry grain tiles
@@ -304,7 +308,7 @@ func plate_fries() -> void:
 		finished.emit()
 		return
 	progressed.emit(plated)
-	new_basket(); hint.text = QUIPS[plated - 1] + "  " + HINTS[0]
+	new_basket(); hint.text = QUIPS[plated - 1] + "  " + HINTS[0]; quip_left = QUIP_SECONDS
 
 func burn() -> void:
 	burns += 1; misses += 1; toss_anim = 1.0; buzz.play()
@@ -359,6 +363,9 @@ func steam(n: int) -> void:
 		smoke.append([Vector2(basket_pos.x + vfx.randf_range(-.8, .8) * radius, oil_top() - 4), Vector2(vfx.randf_range(-6, 6), vfx.randf_range(-44, -28)), 1.0, vfx.randf_range(.35, .55) * radius, vfx.randf() * TAU])
 
 func _process(delta: float) -> void:
+	if quip_left > 0.0:
+		quip_left -= delta
+		if quip_left <= 0.0 and not completed: update_text()
 	if not visible: return
 	time += delta; band_flash = maxf(0.0, band_flash - delta * 1.5); shake = maxf(0.0, shake - delta * 3.0)
 	if not frozen and not completed:

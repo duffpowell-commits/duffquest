@@ -77,6 +77,10 @@ var sponge_t := 0.0
 var flakes: Array = [] # [pos, velocity, life, colour]
 var rack_anim := 0.0
 
+## The quip for a finished round shows briefly, then the next round's own hint comes back (it used to linger
+## into the next shelf/ticket, e.g. "Table 4 out" over Table 7).
+const QUIP_SECONDS := 2.5
+var quip_left := 0.0
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	rng.seed = 26
@@ -344,13 +348,13 @@ func check_rinse() -> void:
 func rack_plate() -> void:
 	if step != Step.RACK or completed: return
 	racked += 1; rack_anim = 1.0; clink.pitch_scale = 1.0 + racked * .06; clink.play()
-	hint.text = QUIPS[racked - 1]
+	hint.text = QUIPS[racked - 1]; quip_left = QUIP_SECONDS
 	if racked >= PLATES:
 		completed = true; step = Step.DONE; update_text(); water.stop(); queue_redraw()
 		finished.emit()
 		return
 	progressed.emit(racked)
-	new_plate(); hint.text = QUIPS[racked - 1] + "  " + HINTS[0]
+	new_plate(); hint.text = QUIPS[racked - 1] + "  " + HINTS[0]; quip_left = QUIP_SECONDS
 
 func play_scrub() -> void:
 	if scrub_cooldown > 0.0: return
@@ -365,6 +369,9 @@ func spray() -> void:
 	for i in 3: drops.append([Vector2(stream_x + rng.randf_range(-radius * .2, radius * .2), plate_pos.y), Vector2(rng.randf_range(-90, 90), rng.randf_range(-160, -40)), 1.0])
 
 func _process(delta: float) -> void:
+	if quip_left > 0.0:
+		quip_left -= delta
+		if quip_left <= 0.0 and not completed: update_text()
 	if not visible: return
 	time += delta; scrub_cooldown = maxf(0.0, scrub_cooldown - delta); sparkle = maxf(0.0, sparkle - delta * 1.6)
 	if not frozen and not completed:

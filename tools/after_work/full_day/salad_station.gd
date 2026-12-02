@@ -50,6 +50,10 @@ var tag_text := ""
 var tag_t := 0.0
 var drop_t := 0.0 # visual: the last item lands with a little bounce
 
+## The quip for a finished round shows briefly, then the next round's own hint comes back (it used to linger
+## into the next shelf/ticket, e.g. "Table 4 out" over Table 7).
+const QUIP_SECONDS := 2.5
+var quip_left := 0.0
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	title = _label(26, UI.GOLD); add_child(title)
@@ -215,7 +219,7 @@ func bowl_done() -> void:
 		finished.emit()
 		return
 	progressed.emit(bowl)
-	new_bowl(); hint.text = QUIPS[bowl - 1]
+	new_bowl(); hint.text = QUIPS[bowl - 1]; quip_left = QUIP_SECONDS
 
 func _gui_input(e: InputEvent) -> void:
 	if busy(): accept_event(); return
@@ -242,6 +246,9 @@ func _gui_input(e: InputEvent) -> void:
 		queue_redraw()
 
 func _process(delta: float) -> void:
+	if quip_left > 0.0:
+		quip_left -= delta
+		if quip_left <= 0.0 and not completed: update_text()
 	if not visible: return
 	time += delta; tag_t = maxf(0.0, tag_t - delta * 1.2); shake = maxf(0.0, shake - delta * 3.0); drop_t = maxf(0.0, drop_t - delta * 3.0)
 	if not frozen and not completed and settle > 0.0:

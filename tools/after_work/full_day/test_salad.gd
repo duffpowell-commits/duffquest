@@ -153,7 +153,7 @@ func run() -> void:
 	check("cold resume reopens the salad station where it left off: salad still pending, one bowl up",s.loop.state == before and s.loop.salad_done == 1 and s.salad_open)
 	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
 	check("a cold reload keeps the salad station slips",s.salad.misses == m_before + 3)
-	check("the reopened station says what was kept",s.salad.hint.text.begins_with("Picked up where you left off:") and "so far" in s.salad.hint.text)
+	check("the reopened station says what was kept and what was lost (%s)" % s.salad.hint.text,s.salad.hint.text.begins_with("Picked up where you left off (") and "so far" in s.salad.hint.text and s.LOST_ON_RELOAD["salad"] in s.salad.hint.text)
 	s.salad.misses = m_before; await physics_frame; await physics_frame
 	k = s.salad
 	check("cold resume starts bowl 2 fresh",s.salad_open and k.bowl == 1 and k.added.is_empty())

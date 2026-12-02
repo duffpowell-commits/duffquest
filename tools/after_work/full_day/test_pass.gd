@@ -154,7 +154,7 @@ func run() -> void:
 	check("cold resume reopens the pass where it left off: pass still pending, one ticket sent",s.loop.state == before and s.loop.pass_done == 1 and s.pass_open)
 	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
 	check("a cold reload keeps the pass slips",s.pass_ui.misses == m_before + 3)
-	check("the reopened station says what was kept",s.pass_ui.hint.text.begins_with("Picked up where you left off:") and "so far" in s.pass_ui.hint.text)
+	check("the reopened station says what was kept and what was lost (%s)" % s.pass_ui.hint.text,s.pass_ui.hint.text.begins_with("Picked up where you left off (") and "so far" in s.pass_ui.hint.text and s.LOST_ON_RELOAD["pass"] in s.pass_ui.hint.text)
 	s.pass_ui.misses = m_before; await physics_frame; await physics_frame
 	k = s.pass_ui
 	check("cold resume starts ticket 2 fresh",s.pass_open and k.bowl == 1 and k.added.is_empty())
@@ -215,6 +215,10 @@ func run() -> void:
 	while k.bowl == 0 and Time.get_ticks_msec() < t1_until:
 		if k.settle <= 0.0: await tap(k.tap_button)
 		else: await process_frame
+	check("ticket 1's quip shows when it's sent",k.bowl == 1 and k.hint.text == k.QUIPS[0])
+	var q_until := Time.get_ticks_msec() + 4000
+	while k.hint.text == k.QUIPS[0] and Time.get_ticks_msec() < q_until: await process_frame
+	check("…then gives way to Table 7's own hint (no \"Table 4 out\" over Table 7)",k.hint.text != k.QUIPS[0] and not k.hint.text.contains("Table 4"))
 	var hints: Array = []
 	for i in 2:
 		await tap_bin(1); hints.append(k.hint.text)

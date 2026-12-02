@@ -12,7 +12,7 @@ const DAY_ACTIONS := {
 	"fryer": {"title":"Bread, fry, drain baskets", "minutes":60,"quip":"Fryer sings the song of my people."},
 	"salad": {"title":"Finish cold orders", "minutes":45,"quip":"Salad. The garnish is not emotional support."},
 	"pass": {"title":"Plate and send dinner tickets", "minutes":90,"quip":"Last tickets clear. Somehow the rail is still judgy."},
-	"close": {"title":"Close shift / collect pay", "minutes":0,"quip":"Clock out. Grade A. My feet have filed a formal complaint."},
+	"close": {"title":"Close shift / collect pay", "minutes":0,"quip":"Clock out. Grade {grade}. My feet have filed a formal complaint."},
 	"home": {"title":"Bus home", "minutes":15,"quip":"Home. The second shift is called being alive."},
 }
 ## Dish-sink minigame: plates racked before the single wash reward. Never the reward itself.
@@ -58,6 +58,19 @@ func record_station_result(id: String, misses: int, burns := 0) -> bool:
 	if state.finished or state.phase != id or not id in GRADED or station_results.has(id): return false
 	station_results[id] = {"misses": clampi(misses, 0, 99), "burns": clampi(burns, 0, 99)}
 	return true
+## The clock-out line names the same grade as the close card (Blitzo: card "S", line "Grade A").
+func close_line() -> String: return DAY_ACTIONS["close"].quip.replace("{grade}", grade_summary().grade)
+## One line per graded station that had mistakes, then "others clean": a tie no longer reads as if one was clean.
+## Stations a review shortcut skipped have no record and aren't listed.
+func breakdown() -> String:
+	var parts: Array = []; var clean := 0
+	for id in GRADED:
+		if not station_results.has(id): continue
+		var r: Dictionary = station_results[id]
+		if int(r.misses) > 0 or int(r.burns) > 0: parts.append("%s %s" % [STATION_LABELS[id], result_words(r)])
+		else: clean += 1
+	if parts.is_empty(): return "Clean shift."
+	return ", ".join(parts) + (", others clean." if clean > 0 else ".")
 func grade_summary() -> Dictionary:
 	var total := 0.0; var worst := ""; var worst_score := 1.0
 	for id in GRADED:
@@ -105,7 +118,7 @@ func choose(id: String) -> bool:
 		state.shift_pay = int(round(Shift.compute_pay("full",state.stations.size(),"A",0,0.0,0).total * Daily.shift_pay("")))
 		state.cash += state.shift_pay; state.energy = maxi(1,state.energy-Shift.ENERGY_COST.full); state.relationship -= 5; state.paid = true
 	state.phase = "evening" if id == "home" else ORDER[ORDER.find(id)+1]
-	state.last = a.quip; history.append(id)
+	state.last = close_line() if id == "close" else a.quip; history.append(id)
 	if id == "wash": wash_racked = 0
 	if id == "ready": station_results = {} # a new day (or a replay) starts ungraded
 	if id == "grill": grill_plated = 0
@@ -230,7 +243,9 @@ func resume(path: String = SAVE) -> bool:
 			if id in GRADED and history.has(id) and r is Dictionary and (r.get("misses") is int or r.get("misses") is float) and (r.get("burns", 0) is int or r.get("burns", 0) is float):
 				station_results[id] = {"misses": clampi(int(r.misses), 0, 99), "burns": clampi(int(r.get("burns", 0)), 0, 99)}
 	# The history replay graded the close before the results were loaded; grade it again now (pay is fixed).
-	if history.has("close"): state.grade = grade_summary().grade
+	if history.has("close"):
+		state.grade = grade_summary().grade
+		if history[-1] == "close": state.last = close_line() # the replay wrote it before the results were loaded
 	if state.phase == "pass":
 		var sent = SaveGame.read(path).get("pass_done", 0)
 		if (sent is int or sent is float) and is_finite(float(sent)): pass_done = clampi(int(sent),0,PASS_TICKETS-1)
