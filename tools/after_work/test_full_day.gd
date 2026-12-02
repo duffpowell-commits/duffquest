@@ -200,10 +200,13 @@ func run():
 	check("scores never drop below the floor",is_equal_approx(D.station_score("salad",50,0),D.STATION_FLOOR) and is_equal_approx(D.STATION_FLOOR,.30))
 	# Duff's Dec 2 targets, each a whole day: clean = S, 4 minor slips = A, 16 deliberate wrong picks = B or lower,
 	# burns weigh more than slips. Built through the real result path; pay stays $72 in every case.
-	var targets := [["clean day",{},"S"],["1 slip",{"salad":[1,0]},"S"],["4 slips, 2 salad + 2 pass",{"salad":[2,0],"pass":[2,0]},"A"],
-		["4 slips at one station",{"salad":[4,0]},"A"],["8 slips, 4 + 4",{"salad":[4,0],"pass":[4,0]},"A"],
-		["16 wrong picks, 8 salad + 8 pass",{"salad":[8,0],"pass":[8,0]},"B"],["1 burn",{"grill":[1,1]},"S"],
-		["2 burns, grill + fryer",{"grill":[1,1],"fryer":[1,1]},"A"],["mixed: 2 burns, 3 salad slips, 2 dish-pit slips",{"fryer":[2,2],"salad":[3,0],"wash":[2,0]},"A"]]
+	# Each target in both shapes: mistakes spread across stations AND piled on one station.
+	var targets := [["clean day",{},"S"],["1 slip",{"salad":[1,0]},"S"],
+		["4 slips spread, 2 salad + 2 pass",{"salad":[2,0],"pass":[2,0]},"A"],["4 slips at one station (salad)",{"salad":[4,0]},"A"],
+		["4 dish-pit slips",{"wash":[4,0]},"A"],["4 grill slips",{"grill":[4,0]},"A"],["8 slips, 4 + 4",{"salad":[4,0],"pass":[4,0]},"B"],
+		["16 wrong picks spread, 8 salad + 8 pass",{"salad":[8,0],"pass":[8,0]},"C"],["16 wrong picks at one station (salad)",{"salad":[16,0]},"C"],
+		["16 wrong picks at the pass",{"pass":[16,0]},"C"],["1 burn",{"grill":[1,1]},"S"],["2 burns, grill + fryer",{"grill":[1,1],"fryer":[1,1]},"A"],
+		["5 burns at the fryer",{"fryer":[5,5]},"B"],["mixed: 2 burns, 3 salad slips, 2 dish-pit slips",{"fryer":[2,2],"salad":[3,0],"wash":[2,0]},"B"]]
 	for t in targets:
 		var gd = D.new()
 		for id in ["ready","travel"]: gd.choose(id)
@@ -211,7 +214,8 @@ func run():
 			var r: Array = t[1].get(id,[0,0]); gd.record_station_result(id,r[0],r[1]); gd.choose(id)
 		gd.choose("close")
 		check("grade curve: %s = %s (%.1f%%, got %s), pay $72" % [t[0],t[2],gd.grade_summary().avg*100.0,gd.state.grade],gd.state.grade == t[2] and gd.state.shift_pay == 72)
-	check("a burn costs more than a slip",D.BURN_COST > D.MINOR_COST.salad and D.station_score("grill",1,1) < D.station_score("grill",1,0))
+	check("a burn costs more than a slip",D.BURN_COST > D.MINOR_COST.salad and D.station_cost("grill",1,1) > D.station_cost("grill",1,0))
+	check("where the mistakes land doesn't matter: 4 at one station = 4 spread",is_equal_approx(D.station_cost("salad",4,0),D.station_cost("salad",2,0)+D.station_cost("pass",2,0)))
 	check("prep has no way to slip",is_equal_approx(D.station_score("prep",9,0),1.0))
 	var gd = D.new()
 	check("results rejected before the station",not gd.record_station_result("grill",1,0))
@@ -232,8 +236,9 @@ func run():
 	D.SaveGame.write(raw,D.TEST_DAY_SAVE)
 	var gt2 = D.new(); check("tampered results: unfinished, junk and unknown stations are ignored",gt2.resume(D.TEST_DAY_SAVE) and not gt2.station_results.has("pass") and not gt2.station_results.has("fryer") and not gt2.station_results.has("bogus") and gt2.station_results.has("salad"))
 	gd.record_station_result("pass",9,0); gd.choose("pass")
-	var expect: float = (D.station_score("prep",0,0)+D.station_score("wash",3,0)+D.station_score("grill",1,1)+D.station_score("fryer",2,2)+D.station_score("salad",4,0)+D.station_score("pass",9,0))/6.0
-	check("grade is the plain average of six station scores",is_equal_approx(gd.grade_summary().avg,expect) and gd.grade_summary().grade == D.Shift.grade_for(expect))
+	var cost: float = D.station_cost("prep",0,0)+D.station_cost("wash",3,0)+D.station_cost("grill",1,1)+D.station_cost("fryer",2,2)+D.station_cost("salad",4,0)+D.station_cost("pass",9,0)
+	var expect: float = clampf(1.0 - cost / D.DAY_SCALE, 0.0, 1.0)
+	check("grade is 1 - total mistake cost / DAY_SCALE (%.3f)" % expect,is_equal_approx(gd.grade_summary().avg,expect) and gd.grade_summary().grade == D.Shift.grade_for(expect))
 	gd.choose("close")
 	check("a rough shift grades lower but pay stays $72",gd.state.grade != "A" and gd.state.grade != "S" and gd.state.shift_pay == 72)
 	var clean = D.new()

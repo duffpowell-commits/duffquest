@@ -537,3 +537,28 @@ The close card's grade now comes from how the six kitchen stations actually went
 - **Slips chip:** in portrait it sits inside the opaque top bar, so it no longer covers the kitchen's "ORDER UP" sign. Checked in `test_pass`.
 - **Feedback lines:** a station saying something new (`say()`, the dish-pit slip line) cancels the round-quip timer, so a slip or early-lift line is no longer replaced early. This was the fresh-eyes note.
 - **Settings:** Text and Contrast each change only their own setting. Checked in `test_day_scene`.
+
+**Grade on total mistakes, wherever they land.** This supersedes the table above; the lead picked option (b) from the fresh-eyes flag on 66d5b42.
+- **The flaw:** averaging six station scores, each floored at 0.30, meant one station could cost the day at most 11.7%. Piling every mistake on one station never dropped the day below A (4 dish-pit slips = S; 16 picks at the salad = A).
+- **Now:** `day = 1 - total mistake cost / DAY_SCALE (5)`, clamped to 0–1, with no day floor.
+  - Costs: a slip is 0.13 (dish pit 0.11, prep 0); a burn is 0.30, charged once as a burn.
+  - A station a review shortcut skipped adds the cost that makes a fully skipped day 0.86, as before.
+  - `Shift.grade_for` thresholds are unchanged, and pay stays $72.
+  - The close card still names the roughest station; `station_score`'s 0.30 floor is used only for that.
+
+| Example day | Score | Grade |
+|---|---|---|
+| Clean | 100% | S |
+| 1 slip | 97.4% | S |
+| 4 slips spread (2 salad + 2 pass) | 89.6% | **A** |
+| 4 slips at one station (salad or grill) | 89.6% | **A** |
+| 4 dish-pit slips | 91.2% | **A** |
+| 8 slips (4 + 4) | 79.2% | B |
+| 16 wrong picks spread (8 + 8) | 58.4% | **C** |
+| 16 wrong picks at one station (salad or pass) | 58.4% | **C** |
+| 1 burn | 94.0% | S |
+| 2 burns (grill + fryer) | 88.0% | A |
+| 5 burns at the fryer | 70.0% | **B** |
+| Mixed: 2 burns, 3 salad slips, 2 dish-pit slips | 75.8% | B |
+
+- **Checks:** `test_full_day` asserts every row through the real result path, with pay $72 in each. It also checks that 4 mistakes at one station cost the same as 4 spread, and that a burn costs more than a slip.
