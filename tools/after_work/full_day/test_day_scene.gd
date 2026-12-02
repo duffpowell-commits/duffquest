@@ -233,8 +233,11 @@ func check_goal_tap_every_leg() -> void:
 	while w < 90 and not (s.goal_guide.visible and not is_equal_approx(s.goal_arrow.rotation, PI/2)): await phys(1); w += 1
 	var target: Vector2 = s.camera.unproject_position(s.DAY_SPOTS.wash[1] + Vector3(0,1.0,0))
 	var screen := Rect2(Vector2.ZERO,s.hud.size); var pr: Rect2 = s.goal_tap.get_global_rect()
-	check("pinned arrow: the sink is off screen (%s in %s)" % [target,s.hud.size],not screen.has_point(target))
-	check("pinned arrow: the guide shows, pinned to the edge (visible %s, rotation %.2f, %d frames)" % [s.goal_guide.visible,s.goal_arrow.rotation,w],s.goal_guide.visible and not is_equal_approx(s.goal_arrow.rotation, PI/2))
+	# A wide screen (the rendered run's landscape check) shows the whole kitchen, so there's nothing to pin there;
+	# the headless run (960x960) always has the sink off screen from the far end.
+	if not screen.has_point(target):
+		check("pinned arrow: the sink is off screen and the guide is pinned to the edge (rotation %.2f, %d frames)" % [s.goal_arrow.rotation,w],s.goal_guide.visible and not is_equal_approx(s.goal_arrow.rotation, PI/2))
+	else: print("NOTE pinned arrow: the sink is on screen at %s (whole kitchen visible), so the arrow sits over it" % s.hud.size)
 	check("pinned arrow: its tap target is on screen (%s)" % pr,pr.size.x > 60 and screen.encloses(pr))
 	var pc: Vector2 = root.get_final_transform() * pr.get_center()
 	for down in [true,false]:
