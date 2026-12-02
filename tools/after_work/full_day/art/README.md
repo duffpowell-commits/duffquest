@@ -65,6 +65,13 @@ Contrast: halo and frame vs black 21:1. Label text white on #333 12.6:1 (unchang
 3.5:1. The normal-contrast look is unchanged. Renders: `high_contrast_food_before_after.png` (390x844) and
 `high_contrast_food_{844x390,360x800}.png`.
 
+## Pass bell and plate (batch 8, after Blitzo's 8.5 review)
+- The BELL label sits in its own strip under the bell, with the text shrunk to fit narrow landscape columns. Before,
+  it was drawn over the bell's base and got clipped.
+- In high contrast the bell has a gold dome with a black outline and a white base with a black outline, and the plate
+  has bold black rim rings.
+- The bell's tap area (`bell_rect`) is unchanged. Render: `pass_bell_plate_hc_before_after.png`.
+
 ## Pre-baked textures
 `kitchen_dress.gd` used to build its five textures pixel by pixel when the kitchen loaded (about 110 ms on a desktop,
 more on a phone). They are now baked to `art/kitchen_tex/*.png`, each with a minimal `.import` that turns mipmaps on.

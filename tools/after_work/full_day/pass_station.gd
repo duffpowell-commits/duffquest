@@ -343,7 +343,8 @@ func draw_bowl(hc: bool) -> void:
 	var rr := minf(bowl_rect.size.x, bowl_rect.size.y) * .46
 	if not hc: draw_circle(c + Vector2(4, 6), rr, Color(0, 0, 0, .3))
 	draw_circle(c, rr, Color.WHITE if hc else P.CERAMIC_RIM)
-	draw_arc(c, rr * .8, 0, TAU, 40, Color(.6, .6, .6) if hc else P.CERAMIC_SHADE, 3.0)
+	draw_arc(c, rr * .8, 0, TAU, 40, Color.BLACK if hc else P.CERAMIC_SHADE, 3.0)
+	if hc: draw_arc(c, rr - 2.0, 0, TAU, 48, Color.BLACK, 4.0) # high contrast: bold rim so the plate reads as a plate
 	for k in mini(added.size(), 2):
 		var bin: int = added[k]; var col := Color(.7, .7, .7) if hc else item_color(bin)
 		var bounce := (1.0 - drop_t) if k == added.size() - 1 and bin != BELL else 1.0
@@ -379,21 +380,31 @@ func draw_bell(hc: bool) -> void:
 	var r := bell_rect
 	var ready := next_item() == BELL and settle <= 0.0 and not completed
 	if ready: draw_rect(r.grow(4), Color(P.hc(P.GOLD, hc, "accent"), .5 + .4 * sin(time * 8.0)), false, 3.0)
-	var base := Vector2(r.get_center().x, r.end.y - r.size.y * .18)
-	var w := minf(r.size.x, r.size.y) * .42
+	# Label strip under the bell (never under the base), text shrunk to fit narrow landscape columns.
+	var fs := 13 + (3 if large else 0)
+	while fs > 9 and UI.body.get_string_size("BELL", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > r.size.x - 6: fs -= 1
+	var strip := Rect2(r.position.x, r.end.y - fs - 8, r.size.x, fs + 8)
+	var base := Vector2(r.get_center().x, strip.position.y - 4)
+	var w := minf(r.size.x, (strip.position.y - r.position.y)) * .42
 	var tilt := sin(bell_t * 20.0) * .12 * bell_t
 	if BELL == shake_bin and shake > 0.0: base.x += sin(time * 60.0) * 5.0 * shake
-	draw_rect(Rect2(base - Vector2(w * 1.1, 0), Vector2(w * 2.2, w * .35)), Color.WHITE if hc else P.RUBBER)
+	var plinth := Rect2(base - Vector2(w * 1.1, w * .35), Vector2(w * 2.2, w * .35))
+	draw_rect(plinth, Color.WHITE if hc else P.RUBBER)
+	if hc: draw_rect(plinth, Color.BLACK, false, 2.0)
 	var dome := PackedVector2Array()
 	for k in 17:
 		var a := PI + PI * k / 16.0
-		dome.append(base + Vector2(cos(a) * w, sin(a) * w * .9).rotated(tilt))
-	draw_colored_polygon(dome, Color(.75, .75, .75) if hc else P.BRASS)
+		dome.append(base - Vector2(0, w * .35) + Vector2(cos(a) * w, sin(a) * w * .9).rotated(tilt))
+	draw_colored_polygon(dome, P.hc(P.BRASS, hc, "accent") if hc else P.BRASS)
+	if hc: # high contrast: gold dome with a black outline, like the HUD accent
+		var rim := dome.duplicate(); rim.append(dome[0]); draw_polyline(rim, Color.BLACK, 3.0)
+	base -= Vector2(0, w * .35)
 	if not hc: draw_arc(base + Vector2(-w * .3, -w * .45).rotated(tilt), w * .35, PI * 1.1, PI * 1.5, 8, Color(1, .95, .8, .6), 3.0)
 	draw_line(base + Vector2(0, -w * .9).rotated(tilt), base + Vector2(0, -w * 1.15).rotated(tilt), Color.WHITE if hc else P.BRASS.darkened(.3), 4.0)
 	draw_circle(base + Vector2(0, -w * 1.2).rotated(tilt), w * .12, Color.WHITE if hc else P.BRASS.darkened(.1))
-	var fs := 13 + (3 if large else 0)
-	draw_string(UI.body, Vector2(r.position.x + 2, r.end.y - 2), "BELL", HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4, fs, Color.WHITE if hc else P.STEEL_DARK)
+	draw_rect(strip, Color.BLACK if hc else P.IVORY.lightened(.08))
+	draw_rect(strip, Color.WHITE if hc else P.STEEL_DARK, false, 2.0)
+	draw_string(UI.body, Vector2(strip.position.x + 3, strip.end.y - 5), "BELL", HORIZONTAL_ALIGNMENT_CENTER, strip.size.x - 6, fs, Color.WHITE if hc else P.STEEL_DARK)
 
 func draw_bin(i: int, hc: bool) -> void:
 	var r: Rect2 = bins[i]
