@@ -32,4 +32,15 @@ func run() -> void:
 			var k = s.pass_ui
 			k.add(0); await frames(40); await shot(out, tag, "pass_club")
 			k.add(3); await frames(40); await shot(out, tag, "pass_plated")
+	# Close-ups for art review only: a temporary camera, then the game camera again.
+	if args.has("close"):
+		var cam := Camera3D.new(); s.add_child(cam); var prev: Camera3D = root.get_viewport().get_camera_3d()
+		s.jump_to("pass"); await frames(20)
+		for c in [["close_booths", Vector3(3.9, 2.4, 8.6), Vector3(3.9, .7, 5.0)], ["close_booths_left", Vector3(-3.9, 2.4, 8.6), Vector3(-3.9, .7, 5.0)]]:
+			cam.position = c[1]; cam.look_at(c[2]); cam.fov = 55; cam.current = true; await frames(6); await shot(out, tag, c[0])
+		s.jump_to("evening"); await frames(20)
+		for c in [["close_couch", Vector3(-1.0, 1.9, .2), Vector3(-1.0, .55, -2.6)], ["close_bed", Vector3(-1.4, 2.0, 3.6), Vector3(-3.0, .4, 1.7)]]:
+			cam.position = c[1]; cam.look_at(c[2]); cam.fov = 55; cam.current = true; await frames(6); await shot(out, tag, c[0])
+		cam.current = false; if prev: prev.current = true
+		cam.queue_free()
 	s.reset_preview(); await frames(2); quit(0)
