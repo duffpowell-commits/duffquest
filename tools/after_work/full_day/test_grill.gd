@@ -49,8 +49,7 @@ func open_at_grill() -> void:
 	s.player.position = s.DAY_SPOTS.grill[1]; await physics_frame; await physics_frame
 	s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
 	check("grill prompt visible",s.prompt.visible and s.prompt.text == "Use Grill")
-	await tap(s.prompt); check("grill card opens",s.pending == "grill" and s.card.visible)
-	await tap(s.confirm); await frames(3)
+	await tap(s.prompt); check("one tap on Use opens the grill",s.grill_open and s.pending.is_empty() and not s.card.visible); await frames(3)
 	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
@@ -177,10 +176,8 @@ func run() -> void:
 	check("foreground stays paused",s.paused_preview and s.loop.state == before)
 	var pos: Vector3 = s.player.position
 	s.queue_free(); await frames(2); await new_scene()
-	check("cold resume: grill still pending, one patty plated",s.loop.state == before and s.loop.grill_plated == 1 and not s.grill_open and s.player.position.distance_to(pos) < .12)
-	s.player.position = s.DAY_SPOTS.grill[1]; await physics_frame; s.nearest = s.nearest_spot(); s.open_prompt(); await frames(2)
-	check("resume card says keep grilling",s.confirm.text == "Keep grilling" and s.card_body.text.contains("1 plated")); s.close_prompt(); await frames(2)
-	await open_at_grill()
+	check("cold resume reopens the grill where it left off: grill still pending, one patty plated",s.loop.state == before and s.loop.grill_plated == 1 and s.grill_open and s.player.position.distance_to(pos) < .12)
+	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
 	g = s.grill
 	check("cold resume starts a fresh patty on the tray",s.grill_open and g.plated == 1 and g.stage == g.Stage.TRAY and g.cook == 0.0)
 	# A system-cancelled touch (gesture nav, incoming call) over the grate is not a drop.

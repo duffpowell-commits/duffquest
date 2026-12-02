@@ -1,8 +1,8 @@
 // Real-touch grade evidence in the exported web build (Chromium, 390x844 portrait, CDP touch events; no direct calls).
 // Serve the unzipped browser artifact, then:
 //   node web_grade_check.js "http://localhost:8765/index.html?station=salad" <outdir> <wrongSaladPicks> [wrongPassPicks]
-// Steps: Use Cold orders > Confirm > N wrong picks (SPRING MIX while ROMAINE is next) > 6 big-button taps (both bowls)
-//   > joystick down-right 0.7 s to the pass > Use Pass > Confirm > M wrong picks (BURGER while CLUB is next)
+// Steps: Use Cold orders (one tap opens it) > N wrong picks (SPRING MIX while ROMAINE is next) > 6 big-button taps (both bowls)
+//   > joystick down-right 0.7 s to the pass > Use Pass > M wrong picks (BURGER while CLUB is next)
 //   > 6 big-button taps (both tickets) > Use Clock out (grade card) > Collect pay. A screenshot after each step.
 // Coordinates are in the 540-wide UI canvas, scaled to 390 CSS px (dumped from day_scene at 390x844).
 const { chromium } = require('playwright');
@@ -27,15 +27,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => !document.querySelector('#status') || getComputedStyle(document.querySelector('#status')).display === 'none' || document.querySelector('#status').style.visibility === 'hidden', null, { timeout: 180000 }).catch(() => {});
   await sleep(15000); await shot('salad-shortcut');
-  await tap(410, 1107); await sleep(800); await shot('salad-card');   // "Use Cold orders"
-  await tap(302, 677); await sleep(1500); await shot('salad-open');   // Confirm (then the 0.3 s shield)
+  await tap(410, 1107); await sleep(1500); await shot('salad-open');  // "Use Cold orders": one tap opens it (then the 0.3 s shield)
   for (let i = 0; i < wrong; i++) { await tap(107, 979); await sleep(500); } // SPRING MIX while ROMAINE is next: a wrong pick
   if (wrong) await shot('salad-wrong-picks');
   for (let i = 0; i < 6; i++) { await tap(270, 1112); await sleep(900); }   // big button: add next, x6 = both bowls
   await sleep(2500); await shot('salad-done');
   await walk(140, 191, 700); await shot('at-pass');                      // joystick: down-right to the pass
-  await tap(410, 1107); await sleep(800); await shot('pass-card');      // "Use Pass"
-  await tap(302, 677); await sleep(1500); await shot('pass-open');       // Confirm
+  await tap(410, 1107); await sleep(1500); await shot('pass-open');    // "Use Pass": one tap opens it
   for (let i = 0; i < passWrong; i++) { await tap(270, 797); await sleep(500); } // BURGER while CLUB is next: a wrong pick
   if (passWrong) await shot('pass-wrong-picks');
   for (let i = 0; i < 6; i++) { await tap(270, 1112); await sleep(1200); } // big button: 2 tickets x (sandwich, garnish, bell)

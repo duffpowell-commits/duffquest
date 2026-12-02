@@ -461,3 +461,24 @@ The close card's grade now comes from how the six kitchen stations actually went
   - Pay is $72 every time ($8 → $80).
 - **Shots:** `docs/renders/full-day-preview/grade-web/`.
 - **Why 3 slips is still an A:** with a shortcut, the 4 skipped stations score the 0.86 fixture, so going below A from `?station=salad` takes about 8 mistakes at both salad and pass. A full day from a fresh save has no fixtures.
+
+**Blitzo's combined-head play (b2fbd4b, 6.5/10) — the fix batch:**
+- **Getting out of the apartment (blocker).** After "get ready", the notice only said "Front door • Saved" and the door could be off-screen. Now:
+  - The notice always opens with what's next (`GOALS`, e.g. "Next: Head to work: walk to the front door"); "Saved" no longer replaces it.
+  - A gold arrow with the spot's name points at the next spot. It sits over the spot when it's on screen, or is pinned to the screen edge toward it when it isn't (`update_goal_guide`). It hides at the spot (its Use prompt takes over), in a station, a card or Settings.
+  - Checks "after ready the notice says what's next", "an arrow shows the way to the Front door", "the arrow points toward…" and "…stay on screen", plus the same for the dish sink. All failed on `b2fbd4b`.
+- **One tap on Use opens a station.** For prep, the dish pit, grill, fryer, salad and pass, Use opens the station directly (`ONE_TAP`). The confirm card stays only for actions with a cost or reward: get ready, travel, clock out, going home and bed. On desktop a single click already opened the card; the confusing part was the notice reading "• Saved".
+- **Mid-station reload.**
+  - A mistake is saved the moment it happens (`marks_changed()` → checkpoint), since a browser reload sends no background notice.
+  - The save records which station was open (`Day.open_station`, saved as `open`, phase-gated). A reload reopens that station at its saved round, and the hint says "Picked up where you left off: 3 slips so far."
+  - A half-built bowl or ticket restarts that round; finished rounds are kept.
+  - Checks: each station test's "cold resume reopens the … where it left off", and for the fryer, salad and pass, "a cold reload keeps the … slips (and burns)" plus "the reopened station says what was kept". These failed when the mistake save or the reopen was removed (mutation run).
+- **Text size and contrast are findable:** the top button is now "Settings" (it still pauses the shift), and the sheet reads "SHIFT ON HOLD • SETTINGS".
+- **QA minors:**
+  - "reset clears marks" now resets real marks first.
+  - New loop checks cover the open station: saved, phase-gated, junk ignored, cleared on finish.
+  - The APK artifact is now `wrr-full-day-preview-apk-<sha>` with `wrr-full-day-preview.apk`, and its INSTALL.txt says it's the whole-day preview. The package id is unchanged, so an earlier test install is replaced.
+- **A fresh-save full day in the web build, real touches only:** `web_full_day_check.js` plays a whole day from a fresh save in Chromium at 390×844, with no shortcuts: get ready, travel, all six stations, clock out, home, bed, the next morning.
+  - **Walks** replay `full_day_route.json`. `record_route.gd` records it in the staged preview using the route test's pathfinding with 20 cm of extra clearance, and it is excluded from the export.
+  - **Steering:** each walk stops as soon as the "Use <spot>" prompt shows (its gold border, read from screenshot pixels). If the replay drifted, it steers toward the game's own guide arrow, then falls back to a small square search.
+  - **Stations** open with one tap on Use, then the big button until done. Optional wrong picks at salad and pass show grading on a full day.

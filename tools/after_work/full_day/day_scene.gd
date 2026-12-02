@@ -17,6 +17,15 @@ const DAY_SPOTS := {
 	"salad":["Cold orders",Vector3(1.8,0,-1.03)],"pass":["Pass",Vector3(3.0,0,1.2)],
 	"close":["Clock out",Vector3(3.0,0,1.2)],"home":["Service door",Vector3(-4.6,0,1.35)],
 }
+## What to do next, per phase: the notice line always says it (Blitzo, b2fbd4b: a fresh save gave no way out of the apartment).
+const GOALS := {"ready":"Get ready at the bed","travel":"Head to work: walk to the front door","prep":"Walk to Cold prep",
+	"wash":"Walk to the Dish sink","grill":"Walk to the Grill","fryer":"Walk to the Fryer","salad":"Walk to Cold orders",
+	"pass":"Walk to the Pass","close":"Clock out at the Pass","home":"Head home: the Service door"}
+## On-screen pointer to the next spot: an arrow over it, or pinned to the screen edge toward it when it's off-screen.
+var goal_guide: Control
+var goal_arrow: Polygon2D
+var goal_label: Label
+var goal_time := 0.0
 var kitchen: Node3D
 var in_kitchen := false
 var paused_preview := false
@@ -71,6 +80,7 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	if loop.has_resume_position and free_position(loop.resume_position): player.position = loop.resume_position
 	active = true; update_camera(); refresh()
+	reopen_station()
 	if OS.has_feature("web"):
 		# Review shortcut for the isolated web preview: ?station=pass starts a fresh day at that station.
 		var want = JavaScriptBridge.eval("new URLSearchParams(location.search).get('station')||''", true)
@@ -164,8 +174,11 @@ func _physics_process(delta: float) -> void:
 		station_hold_left -= delta
 		if station_hold_left <= 0.0: close_station(station_closing)
 	if paused_preview or sink_open or grill_open or fryer_open or prep_open or salad_open or pass_open:
+		if goal_guide: goal_guide.hide()
+		if marks_changed(): checkpoint()
 		update_locomotion(0); return
 	super._physics_process(delta)
+	update_goal_guide(delta)
 	if portrait and player.position.distance_squared_to(camera_player) > .000004: update_camera()
 # Full-day navigation is walking, not the combat rig's run threshold.
 # Match cadence to actual displacement (including partial stick and collisions).
@@ -242,10 +255,11 @@ func build_hud() -> void:
 	pass_ui = PassStation.new(); pass_ui.name = "PassStation"; hud.add_child(pass_ui)
 	pass_ui.progressed.connect(pass_progress); pass_ui.finished.connect(pass_finished); pass_ui.cancelled.connect(pass_cancelled)
 	shield = Control.new(); shield.name = "StationShield"; shield.mouse_filter = Control.MOUSE_FILTER_STOP; shield.set_anchors_preset(Control.PRESET_FULL_RECT); shield.hide(); hud.add_child(shield)
-	pause_button = button("Pause",toggle_pause); hud.add_child(pause_button)
+	pause_button = button("Settings",toggle_pause); hud.add_child(pause_button) # pauses too; text size and contrast live here
+	build_goal_guide()
 	pause_sheet = create_sheet(); var v := VBoxContainer.new(); pause_sheet.add_child(v)
 	v.add_theme_constant_override("separation",10)
-	v.add_child(label("SHIFT ON HOLD",26,UI.GOLD))
+	v.add_child(label("SHIFT ON HOLD • SETTINGS",26,UI.GOLD))
 	pause_resume = button("Resume",toggle_pause); pause_resume.custom_minimum_size.y = 70; v.add_child(pause_resume)
 	large_button = button("Text: standard",func(): large_text = not large_text; apply_accessibility()); large_button.custom_minimum_size.y = 70; v.add_child(large_button)
 	contrast_button = button("Contrast: standard",func(): high_contrast = not high_contrast; apply_accessibility()); contrast_button.custom_minimum_size.y = 70; v.add_child(contrast_button)
@@ -259,6 +273,48 @@ func build_hud() -> void:
 	journal_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for sheet in [card,journal,pause_sheet]: sheet.minimum_size_changed.connect(func(): layout_hud.call_deferred())
 	apply_accessibility(); layout_hud()
+func build_goal_guide() -> void:
+	goal_guide = Control.new(); goal_guide.name = "GoalGuide"; goal_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(goal_guide)
+	var back := Polygon2D.new(); back.polygon = PackedVector2Array([Vector2(-6,-26),Vector2(46,0),Vector2(-6,26)]); back.color = Color("#211a18")
+	goal_arrow = Polygon2D.new(); goal_arrow.polygon = PackedVector2Array([Vector2(0,-19),Vector2(38,0),Vector2(0,19)]); goal_arrow.color = Color("#f2d28c")
+	goal_arrow.add_child(back); back.show_behind_parent = true; goal_guide.add_child(goal_arrow)
+	goal_label = label("",24,Color("#f2d28c")); goal_label.add_theme_constant_override("outline_size",10); goal_label.add_theme_color_override("font_outline_color",Color("#211a18"))
+	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; goal_guide.add_child(goal_label); goal_guide.hide()
+## Shown while walking to the next spot; hidden at the spot (its Use prompt takes over), in a station, a card or the pause sheet.
+func goal_target() -> String:
+	var phase: String = loop.state.phase
+	if not active or loop.state.finished or not DAY_SPOTS.has(phase) or not pending.is_empty() or paused_preview: return ""
+	if nearest_spot() == phase: return ""
+	return phase
+func update_goal_guide(delta: float) -> void:
+	if not goal_guide: return
+	var id := goal_target()
+	if id == "": goal_guide.hide(); return
+	goal_time += delta
+	var sz := hud.size; var spot: Vector3 = DAY_SPOTS[id][1] + Vector3(0,1.0,0)
+	var p := camera.unproject_position(spot); var behind := camera.is_position_behind(spot)
+	var n: Control = hud.get_node("NoticePanel")
+	var safe := Rect2(Vector2(40,pause_button.position.y+pause_button.size.y+40),Vector2.ZERO)
+	safe.end = Vector2(sz.x-40,minf(n.position.y,prompt.position.y)-40)
+	var bob := sin(goal_time*5.0)*6.0
+	goal_label.text = DAY_SPOTS[id][0]; goal_label.reset_size()
+	if not behind and safe.has_point(p):
+		# On screen: an arrow pointing down at the spot, the name above it.
+		goal_arrow.rotation = PI/2; goal_arrow.position = p + Vector2(0,-50+bob)
+		goal_label.position = p + Vector2(-goal_label.size.x/2,-110+bob)
+	else:
+		# Off screen: pinned to the safe edge, pointing toward the spot, the name just inside.
+		var c := safe.get_center(); var d := p - c
+		if behind: d = -d
+		if d.length() < 1.0: d = Vector2.DOWN
+		var t := INF
+		if absf(d.x) > .001: t = minf(t,(safe.size.x/2)/absf(d.x))
+		if absf(d.y) > .001: t = minf(t,(safe.size.y/2)/absf(d.y))
+		var edge := c + d*t; var dir := d.normalized()
+		goal_arrow.rotation = dir.angle(); goal_arrow.position = edge + dir*bob*.5 - dir*20
+		var lp := edge - dir*70 - goal_label.size/2
+		goal_label.position = Vector2(clampf(lp.x,8,sz.x-goal_label.size.x-8),clampf(lp.y,safe.position.y-30,safe.end.y))
+	goal_guide.show()
 func apply_accessibility() -> void:
 	if not pause_sheet: return
 	large_button.text = "Text: large" if large_text else "Text: standard"
@@ -318,6 +374,11 @@ func free_position(p: Vector3) -> bool:
 	if absf(p.x) > 5.25 or p.z < -3.26 or p.z > 1.70 or absf(p.y) > .1: return false
 	var params := PhysicsShapeQueryParameters3D.new(); var shape := CapsuleShape3D.new(); shape.radius = .205; shape.height = 1.35; params.shape = shape; params.transform = Transform3D(Basis.IDENTITY,p+Vector3(0,.70,0)); params.collision_mask = 1
 	return get_world_3d().direct_space_state.intersect_shape(params,1).is_empty()
+## One tap on Use opens a station straight away (Blitzo, b2fbd4b): the confirm card stays for actions with a cost or a reward.
+const ONE_TAP := ["prep","wash","grill","fryer","salad","pass"]
+func open_prompt() -> void:
+	super.open_prompt()
+	if pending in ONE_TAP and loop.reason(pending).is_empty(): confirm_action()
 func confirm_action() -> void:
 	if pending == "reset" or pending == "bed" or loop.state.phase == "evening": super.confirm_action(); return
 	if pending.is_empty(): return
@@ -368,6 +429,33 @@ func load_marks(st) -> void:
 func keep_marks() -> void:
 	for pair in [[sink_open,sink,"wash"],[grill_open,grill,"grill"],[fryer_open,fryer,"fryer"],[salad_open,salad,"salad"],[pass_open,pass_ui,"pass"]]:
 		if pair[0]: loop.record_station_marks(pair[2], pair[1].misses, pair[1].burns if "burns" in pair[1] else 0)
+	loop.open_station = open_station_id() if station_closing == "" else ""
+func open_station_id() -> String:
+	for pair in [[prep_open,"prep"],[sink_open,"wash"],[grill_open,"grill"],[fryer_open,"fryer"],[salad_open,"salad"],[pass_open,"pass"]]:
+		if pair[0]: return pair[1]
+	return ""
+## A mistake is saved the moment it happens: a browser reload or a killed app never sends a background notice.
+func marks_changed() -> bool:
+	for pair in [[sink_open,sink],[grill_open,grill],[fryer_open,fryer],[salad_open,salad],[pass_open,pass_ui]]:
+		if pair[0] and station_closing == "":
+			var b: int = pair[1].burns if "burns" in pair[1] else 0
+			return pair[1].misses != int(loop.station_marks.misses) or b != int(loop.station_marks.burns)
+	return false
+## After a reload inside a station: open it again at its saved round and say what was kept.
+func reopen_station() -> void:
+	var id: String = loop.open_station
+	if id == "" or id != loop.state.phase or loop.state.finished: return
+	player.position = DAY_SPOTS[id][1]; update_camera()
+	match id:
+		"prep": open_prep()
+		"wash": open_sink()
+		"grill": open_grill()
+		"fryer": open_fryer()
+		"salad": open_salad()
+		"pass": open_pass()
+	var st = {"wash":sink,"grill":grill,"fryer":fryer,"prep":prep,"salad":salad,"pass":pass_ui}[id]
+	var m := int(loop.station_marks.misses); var b := int(loop.station_marks.burns)
+	st.hint.text = "Picked up where you left off." if m == 0 else "Picked up where you left off: %s so far." % Day.result_words({"misses":m,"burns":b})
 func checkpoint() -> void:
 	keep_marks(); super.checkpoint()
 func open_sink() -> void:
@@ -520,5 +608,7 @@ func refresh() -> void:
 	if hour == 0: hour = 12
 	var when := "%d:%02d %s" % [hour,clock%60,"AM" if clock<720 else "PM"]
 	top.text = "%s   $%d   Energy %d   Rapport %d" % [when,loop.state.cash,loop.state.energy,loop.state.relationship]
-	if notice: notice.text = "%s • %s" % [DAY_SPOTS[loop.state.phase][0],status if status != "" else loop.state.last]
+	if notice:
+		var said: String = status if status != "" and status != "Saved" else loop.state.last
+		notice.text = "Next: %s\n%s" % [GOALS[loop.state.phase],said]
 	if portrait: top.text = "%s   $%d\nEnergy %d   Rapport %d" % [when,loop.state.cash,loop.state.energy,loop.state.relationship]

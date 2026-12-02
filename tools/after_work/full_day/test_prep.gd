@@ -42,8 +42,7 @@ func open_at_prep() -> void:
 	s.player.position = s.DAY_SPOTS.prep[1]; await physics_frame; await physics_frame
 	s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
 	check("prep prompt visible",s.prompt.visible and s.prompt.text == "Use Cold prep")
-	await tap(s.prompt); check("prep card opens",s.pending == "prep" and s.card.visible)
-	await tap(s.confirm); await frames(3)
+	await tap(s.prompt); check("one tap on Use opens the prep station",s.prep_open and s.pending.is_empty() and not s.card.visible); await frames(3)
 	while s.station_shield > 0.0: await physics_frame
 func new_scene() -> void:
 	var p: PackedScene = load("res://day_scene.tscn"); s = p.instantiate(); s.storage_path = "user://full_day_preview_test.json"; s.clock_seconds_per_minute = 99999; root.add_child(s)
@@ -151,10 +150,8 @@ func run() -> void:
 	s.notification(Node.NOTIFICATION_APPLICATION_RESUMED); await frames(3)
 	check("foreground stays paused",s.paused_preview and s.loop.state == before)
 	s.queue_free(); await frames(2); await new_scene()
-	check("cold resume: prep still pending, one shelf done",s.loop.state == before and s.loop.prep_done == 1 and not s.prep_open)
-	s.player.position = s.DAY_SPOTS.prep[1]; await physics_frame; s.nearest = s.nearest_spot(); s.open_prompt(); await frames(2)
-	check("resume card says keep rotating",s.confirm.text == "Keep rotating" and s.card_body.text.contains("1 done")); s.close_prompt(); await frames(2)
-	await open_at_prep()
+	check("cold resume reopens the prep station where it left off: prep still pending, one shelf done",s.loop.state == before and s.loop.prep_done == 1 and s.prep_open)
+	while s.station_shield > 0.0: await physics_frame # the reopened station shields its opening tap too
 	k = s.prep
 	check("cold resume starts shelf 2 fresh",s.prep_open and k.shelf == 1 and k.order == [1,2,0])
 	# Rotate mid-shelf (rendered only): layout re-seats, order survives.

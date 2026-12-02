@@ -64,6 +64,16 @@ func action(id: String, capture_name := "") -> bool:
 	check("walkable path to "+id,true)
 	check("nearby label matches "+id,s.marker.visible and s.prompt.text == "Use %s" % s.active_spots()[id][0])
 	await tap(s.prompt)
+	if id in s.ONE_TAP:
+		check("one tap on Use opens "+id,s.pending.is_empty() and not s.card.visible and s.open_station_id() == id)
+		if capture_name != "": await snap(capture_name)
+		while s.station_shield > 0.0: await phys(1)
+		if id == "wash": return await play_sink(capture_name)
+		if id == "grill": return await play_grill(capture_name)
+		if id == "fryer": return await play_fryer(capture_name)
+		if id == "prep": return await play_prep(capture_name)
+		if id == "salad": return await play_salad(capture_name)
+		return await play_pass(capture_name)
 	check("contextual prompt "+id,s.pending == id and s.card.visible)
 	await frames(2); check_layout()
 	if capture_name != "": await snap(capture_name)
@@ -184,6 +194,18 @@ func check_finished_pause() -> void:
 		check("journal scroll reaches lower text",s.journal_scroll.scroll_vertical > 0 and s.replay.is_visible_in_tree())
 	else: check("journal content fits without scrolling",s.journal_text.size.y <= s.journal_scroll.size.y + 1)
 	if s.paused_preview: s.toggle_pause() # Restore fixture so the rest of the suite can run red.
+## After an action, the next spot is never a mystery: the notice says what's next and an arrow points at it.
+func check_goal_guide(phase: String, spot_name: String, goal_words: String) -> void:
+	await phys(3)
+	var g = s.get("goal_guide"); var a = s.get("goal_arrow"); var l = s.get("goal_label")
+	check("after %s the notice says what's next" % s.loop.history[-1],s.loop.state.phase == phase and s.notice.text.begins_with("Next: ") and goal_words in s.notice.text)
+	check("an arrow shows the way to the %s" % spot_name,g != null and g.visible and l.text == spot_name)
+	if g == null: return
+	var target: Vector2 = s.camera.unproject_position(s.DAY_SPOTS[phase][1] + Vector3(0,1.0,0))
+	var from: Vector2 = s.camera.unproject_position(s.player.position + Vector3(0,1.0,0))
+	check("the arrow points toward the %s" % spot_name,Vector2.from_angle(a.rotation).dot((target-from).normalized()) > .3 or s.hud.get_global_rect().has_point(target) and a.rotation > 1.2 and a.rotation < 1.9)
+	var r: Rect2 = Rect2(Vector2.ZERO,s.hud.size)
+	check("the %s arrow and its name stay on screen" % spot_name,r.has_point(a.position) and r.encloses(Rect2(l.position,l.size)))
 ## Station mistakes belong to one day: a dirty day must not carry into Replay, and a cold reload mid-station keeps them.
 func check_station_marks() -> void:
 	s.grill.misses = 3; s.grill.burns = 1; s.sink.misses = 2 # left over from a dirty day before the replay
@@ -192,26 +214,26 @@ func check_station_marks() -> void:
 		if not await action(id): check("marks route "+id,false); return
 	await phys(2); setup_grid()
 	if not await navigate("wash"): check("marks route wash",false); return
-	await tap(s.prompt); await tap(s.confirm)
+	await tap(s.prompt)
 	while s.station_shield > 0.0: await phys(1)
 	check("a replayed day opens the dish pit with no old slips",s.sink_open and s.sink.misses == 0)
 	s.sink.misses = 1; s.sink.cancel(); await phys(2)
 	s.queue_free(); await frames(2); await new_scene(); await phys(2); setup_grid()
 	if not await navigate("wash"): check("marks route wash again",false); return
-	await tap(s.prompt); await tap(s.confirm)
+	await tap(s.prompt)
 	while s.station_shield > 0.0: await phys(1)
 	check("a cold reload mid-station keeps the slips already made",s.sink_open and s.sink.misses == 1)
 	await play_sink("")
 	check("the reloaded slip still counts once",s.loop.station_results.get("wash",{}).get("misses",-1) == 1)
 	await phys(2); setup_grid()
 	if not await navigate("grill"): check("marks route grill",false); return
-	await tap(s.prompt); await tap(s.confirm)
+	await tap(s.prompt)
 	while s.station_shield > 0.0: await phys(1)
 	check("a replayed day opens the grill with no old misses or burns",s.grill_open and s.grill.misses == 0 and s.grill.burns == 0)
 	s.grill.misses = 2; s.grill.burns = 1; s.notification(Node.NOTIFICATION_APPLICATION_PAUSED); await phys(2)
 	s.queue_free(); await frames(2); await new_scene(); await phys(2); setup_grid()
 	if not await navigate("grill"): check("marks route grill again",false); return
-	await tap(s.prompt); await tap(s.confirm)
+	await tap(s.prompt)
 	while s.station_shield > 0.0: await phys(1)
 	check("a cold reload after backgrounding keeps grill misses and burns",s.grill_open and s.grill.misses == 2 and s.grill.burns == 1)
 	await play_grill("")
@@ -221,7 +243,9 @@ func run() -> void:
 	await new_scene(); s.reset_preview(); await phys(3); await frames(3)
 	check("the 7 AM wake shows the morning window, not the night skyline",s.morning_light and s.window_material.albedo_texture == s.morning_window)
 	check_layout()
+	check("text size and contrast are findable: the top button says Settings",s.pause_button.text == "Settings" and s.pause_button.visible)
 	await tap(s.pause_button); check("pause opens",s.paused_preview and s.pause_sheet.visible)
+	check("Settings shows text size and contrast",s.large_button.is_visible_in_tree() and s.contrast_button.is_visible_in_tree())
 	var held: float = s.clock_accum; await phys(10)
 	check("paused time holds",s.clock_accum == held)
 	await tap(s.large_button); await tap(s.contrast_button); await frames(3)
@@ -247,6 +271,8 @@ func run() -> void:
 			if not await action(id,"%02d-%s" % [route.find(id)+1,id] if replay_index == 0 else ""):
 				check("full route action "+id,false); s.reset_preview(); quit(1); return
 			check("full route action "+id,true)
+			if id == "ready": await check_goal_guide("travel","Front door","Head to work")
+			if id == "prep": await check_goal_guide("wash","Dish sink","Dish sink")
 			if id == "travel":
 				check("kitchen and line cook outfit",s.in_kitchen and s.actor.has_meta("line_cook_apron"))
 				if replay_index == 0: await snap("02-kitchen-arrival")
