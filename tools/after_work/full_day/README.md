@@ -478,3 +478,7 @@ The close card's grade now comes from how the six kitchen stations actually went
   - "reset clears marks" now resets real marks first.
   - New loop checks cover the open station: saved, phase-gated, junk ignored, cleared on finish.
   - The APK artifact is now `wrr-full-day-preview-apk-<sha>` with `wrr-full-day-preview.apk`, and its INSTALL.txt says it's the whole-day preview. The package id is unchanged, so an earlier test install is replaced.
+- **A fresh-save full day in the web build, real touches only:** `web_full_day_check.js` plays a whole day from a fresh save in Chromium at 390×844, with no shortcuts: get ready, travel, all six stations, clock out, home, bed, the next morning.
+  - **Walks** replay `full_day_route.json`. `record_route.gd` records it in the staged preview using the route test's pathfinding with 20 cm of extra clearance, and it is excluded from the export.
+  - **Steering:** each walk stops as soon as the "Use <spot>" prompt shows (its gold border, read from screenshot pixels). If the replay drifted, it steers toward the game's own guide arrow, then falls back to a small square search.
+  - **Stations** open with one tap on Use, then the big button until done. Optional wrong picks at salad and pass show grading on a full day.
