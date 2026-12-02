@@ -212,6 +212,33 @@ func check_low_fps_walk() -> void:
 		var moved: float = Vector2(s.player.position.x-start.x,s.player.position.z-start.z).length()
 		check("at 3 fps the %s still walks at full speed (%.2f of %.2f m)" % [mode,moved,s.SPEED*t],moved > s.SPEED*t*.85)
 		await phys(3); s.player.position = start; s.loop.state = saved; await phys(3)
+## Tap-to-walk works on every leg, from the spot before it (the reviewer's grill leg fell back to the joystick):
+## the arrow's tap button is on screen, whether the arrow sits over the spot or is pinned to an edge, and one real tap walks there.
+func check_goal_tap_every_leg() -> void:
+	var prev := {"wash":"prep","grill":"wash","fryer":"grill","salad":"fryer","pass":"salad","home":"close"}
+	for id in ["wash","grill","fryer","salad","pass","home"]:
+		s.jump_to(id); await phys(3); s.player.position = s.DAY_SPOTS[prev[id]][1]; await phys(4)
+		var r: Rect2 = s.goal_tap.get_global_rect()
+		var pinned: bool = not is_equal_approx(s.goal_arrow.rotation, PI/2)
+		check("%s: the arrow's tap target is on screen (%s)" % [id,"pinned to an edge" if pinned else "over the spot"],s.goal_guide.visible and r.size.x > 60 and Rect2(Vector2.ZERO,s.hud.size).encloses(r))
+		var c: Vector2 = root.get_final_transform() * r.get_center()
+		for down in [true,false]:
+			var e := InputEventScreenTouch.new(); e.index = 0; e.pressed = down; e.position = c; Input.parse_input_event(e); Input.flush_buffered_events(); await frames(2)
+		var n := 0
+		while s.nearest_spot() != id and n < 900: await phys(1); n += 1
+		check("%s: one tap on the arrow walks there (%d frames)" % [id,n],s.nearest_spot() == id)
+	# Pinned to the edge for certain: the dish sink from the far end of the kitchen.
+	s.jump_to("wash"); await phys(3); s.player.position = Vector3(4.6,0,1.2); s.update_camera(); await phys(6)
+	var target: Vector2 = s.camera.unproject_position(s.DAY_SPOTS.wash[1] + Vector3(0,1.0,0))
+	var off: bool = not Rect2(Vector2.ZERO,s.hud.size).has_point(target)
+	var pr: Rect2 = s.goal_tap.get_global_rect()
+	check("pinned arrow: the sink is off screen and the arrow sits at the edge, tappable",off and s.goal_guide.visible and not is_equal_approx(s.goal_arrow.rotation, PI/2) and Rect2(Vector2.ZERO,s.hud.size).encloses(pr))
+	var pc: Vector2 = root.get_final_transform() * pr.get_center()
+	for down in [true,false]:
+		var e2 := InputEventScreenTouch.new(); e2.index = 0; e2.pressed = down; e2.position = pc; Input.parse_input_event(e2); Input.flush_buffered_events(); await frames(2)
+	var m := 0
+	while s.nearest_spot() != "wash" and m < 1500: await phys(1); m += 1
+	check("pinned arrow: one tap walks all the way to the sink (%d frames)" % m,s.nearest_spot() == "wash")
 ## A cold reload right after opening any station (before any progress or mistake) reopens that station.
 func check_reopen_every_station() -> void:
 	for id in ["prep","wash","grill","fryer","salad","pass"]:
@@ -341,4 +368,5 @@ func run() -> void:
 		await tap(s.prompt); check("wide-phone touch opens ready prompt",s.pending == "ready"); await tap(s.cancel)
 	await check_station_marks()
 	await check_reopen_every_station()
+	await check_goal_tap_every_leg()
 	s.reset_preview(); quit(1 if fails else 0)

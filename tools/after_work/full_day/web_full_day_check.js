@@ -35,7 +35,7 @@ const BUDGET = { prep: 20, wash: 45, grill: 75, fryer: 75, salad: 12, pass: 12 }
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
       const d = g.getImageData(0, 0, img.width, img.height).data; let sx = 0, sy = 0, n = 0;
       for (let y = 0; y < img.height; y += 2) for (let x = 0; x < img.width; x += 2) { const i = (y * img.width + x) * 4;
-        if (Math.abs(d[i]-242) < 8 && Math.abs(d[i+1]-210) < 8 && Math.abs(d[i+2]-140) < 8) { sx += x; sy += y; n++; } }
+        if (Math.abs(d[i]-242) <= 3 && Math.abs(d[i+1]-210) <= 3 && Math.abs(d[i+2]-140) <= 3) /* the arrow is a flat colour; the new golden fries art is close but textured */ { sx += x; sy += y; n++; } }
       return n > 20 ? [sx / n, sy / n + 150 + 45] : null; /* the arrow and name sit ~45 px above the spot */ }, b64);
   };
   const pulse = async (dx, dz, ms) => { await t('touchStart', ox, oy); await sleep(40); await t('touchMove', ox + dx*58, oy + dz*58); await sleep(ms); await t('touchEnd', ox, oy); await sleep(250); };
