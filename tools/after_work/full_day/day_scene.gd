@@ -26,6 +26,15 @@ var goal_guide: Control
 var goal_arrow: Polygon2D
 var goal_label: Label
 var goal_time := 0.0
+## Tap the arrow (or its name) to walk there: a path on a 20 cm grid, followed by the same stick the thumb drives.
+const WALK_HINT := "Tap the gold arrow to walk there."
+const QUIP_MS := 6000 # an action's quip shows this long after it; then the line goes back to the walk hint
+var goal_tap: Button
+var auto_target := ""
+var auto_path: Array = []
+var walk_grids := {}
+var quip_phase := ""
+var quip_until_ms := 0
 var kitchen: Node3D
 var in_kitchen := false
 var paused_preview := false
@@ -62,8 +71,15 @@ var pass_open := false
 const STATION_HOLD := 1.0
 ## Right after a station opens, input is shielded this long so the tap that opened it (or a lagged double
 ## tap) can never land on a bin, plate or tub underneath. Matters once misses count toward the grade.
-const STATION_SHIELD := .3
+## The station opens on the release of the Use tap, so the shield only has to cover stray events from that same
+## gesture: 0.12 s of real time (it counted 0.3 s of physics time, which a slow device stretched past the first real tap).
+const STATION_SHIELD := .12
 var station_shield := 0.0
+var shield_until_ms := 0
+## Every counted mistake shows up here, at every station: "No slips yet", then "2 slips" / "1 burnt, 1 slip".
+var slip_chip: PanelContainer
+var slip_label: Label
+var slip_shown := ""
 var shield: Control
 ## Tab switches pause stations on web (no APPLICATION_PAUSED there); off on phones, where the OS pauses.
 var pause_on_focus_loss := OS.has_feature("web")
@@ -72,6 +88,10 @@ var station_hold_left := 0.0 # counts down only while unpaused, so a pause never
 func _ready() -> void:
 	loop = Day.new()
 	if storage_path == Evening.SAVE: storage_path = Day.DAY_SAVE
+	# Slow phones and software-rendered browsers draw 2-5 frames a second. Godot runs at most 8 physics steps per
+	# frame by default, so below ~7.5 fps walking (and the clock) slowed down. Let physics catch up to real time
+	# down to 2 fps; a physics step here is cheap next to drawing a frame.
+	Engine.max_physics_steps_per_frame = maxi(Engine.max_physics_steps_per_frame, 30)
 	UI.install(); build_room(); build_player(); build_hud()
 	get_window().size_changed.connect(update_orientation)
 	update_orientation()
@@ -168,8 +188,9 @@ func update_camera() -> void:
 	camera_player = player.position
 func _physics_process(delta: float) -> void:
 	if station_shield > 0.0:
-		station_shield -= delta
+		station_shield = maxf(0.0,(shield_until_ms - Time.get_ticks_msec()) / 1000.0)
 		if station_shield <= 0.0: station_shield = 0.0; shield.hide()
+	update_slip_chip()
 	if station_closing != "" and not paused_preview:
 		station_hold_left -= delta
 		if station_hold_left <= 0.0: close_station(station_closing)
@@ -177,6 +198,7 @@ func _physics_process(delta: float) -> void:
 		if goal_guide: goal_guide.hide()
 		if marks_changed(): checkpoint()
 		update_locomotion(0); return
+	follow_walk()
 	super._physics_process(delta)
 	update_goal_guide(delta)
 	if portrait and player.position.distance_squared_to(camera_player) > .000004: update_camera()
@@ -256,6 +278,11 @@ func build_hud() -> void:
 	pass_ui.progressed.connect(pass_progress); pass_ui.finished.connect(pass_finished); pass_ui.cancelled.connect(pass_cancelled)
 	shield = Control.new(); shield.name = "StationShield"; shield.mouse_filter = Control.MOUSE_FILTER_STOP; shield.set_anchors_preset(Control.PRESET_FULL_RECT); shield.hide(); hud.add_child(shield)
 	pause_button = button("Settings",toggle_pause); hud.add_child(pause_button) # pauses too; text size and contrast live here
+	slip_chip = PanelContainer.new(); slip_chip.name = "SlipChip"; slip_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chip_style := StyleBoxFlat.new(); chip_style.bg_color = Color("#211c19",.98); chip_style.border_color = Color("#b08a4f"); chip_style.set_border_width_all(2); chip_style.set_corner_radius_all(10); chip_style.content_margin_left = 10; chip_style.content_margin_right = 10
+	slip_chip.add_theme_stylebox_override("panel",chip_style)
+	slip_label = label("",22,UI.CREAM); slip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; slip_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	slip_chip.add_child(slip_label); hud.add_child(slip_chip); slip_chip.hide()
 	build_goal_guide()
 	pause_sheet = create_sheet(); var v := VBoxContainer.new(); pause_sheet.add_child(v)
 	v.add_theme_constant_override("separation",10)
@@ -273,6 +300,24 @@ func build_hud() -> void:
 	journal_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for sheet in [card,journal,pause_sheet]: sheet.minimum_size_changed.connect(func(): layout_hud.call_deferred())
 	apply_accessibility(); layout_hud()
+func raise_shield() -> void:
+	station_shield = STATION_SHIELD; shield_until_ms = Time.get_ticks_msec() + int(STATION_SHIELD*1000.0); shield.show()
+func slip_station():
+	for pair in [[sink_open,sink],[grill_open,grill],[fryer_open,fryer],[salad_open,salad],[pass_open,pass_ui]]:
+		if pair[0]: return pair[1]
+	return null
+func update_slip_chip() -> void:
+	if not slip_chip: return
+	var st = slip_station()
+	if st == null or paused_preview: slip_chip.hide(); slip_shown = ""; return
+	var b: int = st.burns if "burns" in st else 0
+	var text := "No slips yet" if st.misses == 0 else Day.result_words({"misses":st.misses,"burns":b})
+	if text != slip_label.text:
+		var bumped := slip_shown != "" and st.misses > 0
+		slip_label.text = text; slip_shown = text
+		if bumped:
+			slip_chip.modulate = Color(1.6,1.2,.7); create_tween().tween_property(slip_chip,"modulate",Color.WHITE,.6)
+	if not slip_chip.visible: slip_chip.show(); layout_hud.call_deferred()
 func build_goal_guide() -> void:
 	goal_guide = Control.new(); goal_guide.name = "GoalGuide"; goal_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(goal_guide)
 	var back := Polygon2D.new(); back.polygon = PackedVector2Array([Vector2(-6,-26),Vector2(46,0),Vector2(-6,26)]); back.color = Color("#211a18")
@@ -280,6 +325,53 @@ func build_goal_guide() -> void:
 	goal_arrow.add_child(back); back.show_behind_parent = true; goal_guide.add_child(goal_arrow)
 	goal_label = label("",24,Color("#f2d28c")); goal_label.add_theme_constant_override("outline_size",10); goal_label.add_theme_color_override("font_outline_color",Color("#211a18"))
 	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; goal_guide.add_child(goal_label); goal_guide.hide()
+	goal_tap = Button.new(); goal_tap.name = "GoalTap"; goal_tap.flat = true; goal_tap.focus_mode = Control.FOCUS_NONE
+	for st in ["normal","hover","pressed","focus","disabled"]: goal_tap.add_theme_stylebox_override(st,StyleBoxEmpty.new())
+	goal_tap.pressed.connect(func(): walk_to(goal_target())); goal_guide.add_child(goal_tap)
+## Grid of free 20 cm cells for one zone, with a cell of clearance so the walk doesn't snag corners.
+func walk_grid() -> Dictionary:
+	var key := "kitchen" if in_kitchen else "home"
+	if walk_grids.has(key): return walk_grids[key]
+	var g := AStarGrid2D.new(); var offset := Vector2(-5.2,-3.2) if in_kitchen else Vector2(-3.8,-2.8)
+	g.region = Rect2i(0,0,53,25) if in_kitchen else Rect2i(0,0,39,26); g.cell_size = Vector2(.2,.2); g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER; g.update()
+	var free := {}
+	for x in g.region.size.x:
+		for y in g.region.size.y: free[Vector2i(x,y)] = free_position(Vector3(offset.x+x*.2,0,offset.y+y*.2))
+	for id in free:
+		var ok: bool = free[id]
+		for d in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+			if ok and free.has(id+d) and not free[id+d]: ok = false
+		g.set_point_solid(id,not ok)
+	walk_grids[key] = {"grid":g,"offset":offset,"free":free}
+	return walk_grids[key]
+func walk_cell(w: Dictionary, p: Vector3) -> Vector2i:
+	var g: AStarGrid2D = w.grid; var best := INF; var found := Vector2i(-1,-1)
+	for x in g.region.size.x:
+		for y in g.region.size.y:
+			var id := Vector2i(x,y)
+			if g.is_point_solid(id): continue
+			var d := Vector2(w.offset.x+x*.2-p.x,w.offset.y+y*.2-p.z).length_squared()
+			if d < best: best = d; found = id
+	return found
+func walk_to(id: String) -> void:
+	if id == "" or not DAY_SPOTS.has(id): return
+	var w := walk_grid(); var g: AStarGrid2D = w.grid
+	var a := walk_cell(w,player.position); var b := walk_cell(w,DAY_SPOTS[id][1])
+	if a.x < 0 or b.x < 0: return
+	auto_path = []
+	for c in g.get_id_path(a,b): auto_path.append(Vector3(w.offset.x+c.x*.2,0,w.offset.y+c.y*.2))
+	auto_target = id
+func stop_walk() -> void:
+	if auto_target != "": stick = Vector2.ZERO
+	auto_target = ""; auto_path = []
+## Drives the stick along the path; any thumb on the stick, a key, a card or a station takes over.
+func follow_walk() -> void:
+	if auto_target == "": return
+	var keys := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_RIGHT)
+	if stick_id >= 0 or keys or not pending.is_empty() or loop.state.phase != auto_target or nearest_spot() == auto_target: stop_walk(); return
+	while auto_path.size() and Vector2(auto_path[0].x-player.position.x,auto_path[0].z-player.position.z).length() < .12: auto_path.pop_front()
+	if auto_path.is_empty(): stop_walk(); return
+	stick = Vector2(auto_path[0].x-player.position.x,auto_path[0].z-player.position.z).normalized()
 ## Shown while walking to the next spot; hidden at the spot (its Use prompt takes over), in a station, a card or the pause sheet.
 func goal_target() -> String:
 	var phase: String = loop.state.phase
@@ -288,6 +380,7 @@ func goal_target() -> String:
 	return phase
 func update_goal_guide(delta: float) -> void:
 	if not goal_guide: return
+	if quip_until_ms > 0 and Time.get_ticks_msec() > quip_until_ms and notice and not notice.text.ends_with(WALK_HINT): quip_until_ms = 0; refresh()
 	var id := goal_target()
 	if id == "": goal_guide.hide(); return
 	goal_time += delta
@@ -314,6 +407,8 @@ func update_goal_guide(delta: float) -> void:
 		goal_arrow.rotation = dir.angle(); goal_arrow.position = edge + dir*bob*.5 - dir*20
 		var lp := edge - dir*70 - goal_label.size/2
 		goal_label.position = Vector2(clampf(lp.x,8,sz.x-goal_label.size.x-8),clampf(lp.y,safe.position.y-30,safe.end.y))
+	goal_tap.position = Vector2(minf(goal_label.position.x,goal_arrow.position.x-40),minf(goal_label.position.y,goal_arrow.position.y-40))-Vector2(10,10)
+	goal_tap.size = Vector2(maxf(goal_label.size.x,80)+20,goal_label.size.y+100)
 	goal_guide.show()
 func apply_accessibility() -> void:
 	if not pause_sheet: return
@@ -347,6 +442,9 @@ func layout_hud() -> void:
 	for i in 3:
 		var b: Button = [pause_button,save_button,reset_button][i]
 		b.position = Vector2(sz.x-12-(3-i)*(btn_w+8),112 if portrait else 12); b.size = Vector2(btn_w,btn_h)
+	if slip_chip:
+		# Save and Reset hide inside a station; the chip takes their place, next to Settings.
+		slip_chip.position = Vector2(sz.x-12-2*(btn_w+8)+8,112 if portrait else 12); slip_chip.size = Vector2(2*btn_w,btn_h)
 	joy.position = Vector2(18,sz.y-170); joy.size = Vector2(140,140)
 	prompt.position = Vector2(sz.x-248,sz.y-102); prompt.size = Vector2(236,82); prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	n.position = Vector2(12,sz.y-264) if portrait else Vector2(174,sz.y-100)
@@ -462,7 +560,7 @@ func open_sink() -> void:
 	if sink_open or loop.state.phase != "wash" or loop.state.finished: return
 	sink_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(PI/2) # Face the sink basin (west of the spot).
-	station_shield = STATION_SHIELD; shield.show(); sink.set_accessibility(large_text,high_contrast); sink.begin(loop.wash_racked); load_marks(sink)
+	raise_shield(); sink.set_accessibility(large_text,high_contrast); sink.begin(loop.wash_racked); load_marks(sink); checkpoint() # saved as open at once: a reload before any progress still reopens it
 	status = ""; refresh()
 func sink_progress(racked: int) -> void:
 	if sink_open and loop.record_wash_progress(racked): checkpoint(); status = sink.hint.text
@@ -480,7 +578,7 @@ func open_grill() -> void:
 	if grill_open or sink_open or loop.state.phase != "grill" or loop.state.finished: return
 	grill_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0) # Face the grill (north of the spot).
-	station_shield = STATION_SHIELD; shield.show(); grill.set_accessibility(large_text,high_contrast); grill.begin(loop.grill_plated); load_marks(grill)
+	raise_shield(); grill.set_accessibility(large_text,high_contrast); grill.begin(loop.grill_plated); load_marks(grill); checkpoint() # saved as open at once: a reload before any progress still reopens it
 	status = ""; refresh()
 func grill_progress(done: int) -> void:
 	if grill_open and loop.record_grill_progress(done): checkpoint(); status = grill.hint.text
@@ -498,7 +596,7 @@ func open_pass() -> void:
 	if pass_open or salad_open or prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "pass" or loop.state.finished: return
 	pass_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	station_shield = STATION_SHIELD; shield.show(); pass_ui.set_accessibility(large_text,high_contrast); pass_ui.begin(loop.pass_done); load_marks(pass_ui)
+	raise_shield(); pass_ui.set_accessibility(large_text,high_contrast); pass_ui.begin(loop.pass_done); load_marks(pass_ui); checkpoint() # saved as open at once: a reload before any progress still reopens it
 	status = ""; refresh()
 func pass_progress(done: int) -> void:
 	if pass_open and loop.record_pass_progress(done): checkpoint(); status = pass_ui.hint.text
@@ -516,7 +614,7 @@ func open_salad() -> void:
 	if salad_open or prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "salad" or loop.state.finished: return
 	salad_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	station_shield = STATION_SHIELD; shield.show(); salad.set_accessibility(large_text,high_contrast); salad.begin(loop.salad_done); load_marks(salad)
+	raise_shield(); salad.set_accessibility(large_text,high_contrast); salad.begin(loop.salad_done); load_marks(salad); checkpoint() # saved as open at once: a reload before any progress still reopens it
 	status = ""; refresh()
 func salad_progress(done: int) -> void:
 	if salad_open and loop.record_salad_progress(done): checkpoint(); status = salad.hint.text
@@ -534,7 +632,7 @@ func open_prep() -> void:
 	if prep_open or fryer_open or grill_open or sink_open or loop.state.phase != "prep" or loop.state.finished: return
 	prep_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0)
-	station_shield = STATION_SHIELD; shield.show(); prep.set_accessibility(large_text,high_contrast); prep.begin(loop.prep_done)
+	raise_shield(); prep.set_accessibility(large_text,high_contrast); prep.begin(loop.prep_done); checkpoint() # saved as open at once: a reload before any progress still reopens it
 	status = ""; refresh()
 func prep_progress(done: int) -> void:
 	if prep_open and loop.record_prep_progress(done): checkpoint(); status = prep.hint.text
@@ -552,7 +650,7 @@ func open_fryer() -> void:
 	if fryer_open or grill_open or sink_open or loop.state.phase != "fryer" or loop.state.finished: return
 	fryer_open = true; stick = Vector2.ZERO; stick_id = -1; player.velocity = Vector3.ZERO
 	actor.turn_to(0.0) # Face the fryer (north of the spot).
-	station_shield = STATION_SHIELD; shield.show(); fryer.set_accessibility(large_text,high_contrast); fryer.begin(loop.fryer_plated); load_marks(fryer)
+	raise_shield(); fryer.set_accessibility(large_text,high_contrast); fryer.begin(loop.fryer_plated); load_marks(fryer); checkpoint() # saved as open at once: a reload before any progress still reopens it
 	status = ""; refresh()
 func fryer_progress(done: int) -> void:
 	if fryer_open and loop.record_fryer_progress(done): checkpoint(); status = fryer.hint.text
@@ -609,6 +707,12 @@ func refresh() -> void:
 	var when := "%d:%02d %s" % [hour,clock%60,"AM" if clock<720 else "PM"]
 	top.text = "%s   $%d   Energy %d   Rapport %d" % [when,loop.state.cash,loop.state.energy,loop.state.relationship]
 	if notice:
+		# The quip of what you just finished shows for a few seconds; after that (and after a reload) the line
+		# says how to get to the next spot, so an old station's line never sits under a new goal.
+		if quip_phase != loop.state.phase:
+			quip_until_ms = Time.get_ticks_msec() + QUIP_MS if quip_phase != "" else 0
+			quip_phase = loop.state.phase
 		var said: String = status if status != "" and status != "Saved" else loop.state.last
+		if Time.get_ticks_msec() > quip_until_ms: said = WALK_HINT
 		notice.text = "Next: %s\n%s" % [GOALS[loop.state.phase],said]
 	if portrait: top.text = "%s   $%d\nEnergy %d   Rapport %d" % [when,loop.state.cash,loop.state.energy,loop.state.relationship]

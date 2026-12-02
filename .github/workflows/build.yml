@@ -707,6 +707,9 @@ jobs:
           grep -Fx "package/unique_name=\"$old\"" "$preview/export_presets.cfg"
           sed -i "s/^package\/unique_name=\"$old\"$/package\/unique_name=\"$new\"/;s/WRR Full Day Preview/WRR Full Day Fryer Test/g" "$preview/export_presets.cfg" "$preview/project.godot"
           grep -Fx "package/unique_name=\"$new\"" "$preview/export_presets.cfg"
+          # The launcher label says what it is; the package id (and so the install and its saves) is unchanged.
+          sed -i 's/^package\/name="WRR Full Day Fryer Test"$/package\/name="WRR Full Day Preview"/' "$preview/export_presets.cfg"
+          grep -Fx 'package/name="WRR Full Day Preview"' "$preview/export_presets.cfg"
           grep -Fx 'package/signed=false' "$preview/export_presets.cfg"
           mkdir -p "$PWD/preview-fryer-test"
           godot --headless --path "$preview" --import 2>&1 | tee preview-fryer-test/import.log
@@ -725,6 +728,7 @@ jobs:
           "${SDK}aapt" dump badging preview-fryer-test/wrr-full-day-preview.apk > preview-fryer-test/badging.txt
           grep -F "package: name='$new'" preview-fryer-test/badging.txt
           grep -q '^application-debuggable' preview-fryer-test/badging.txt
+          grep -F "application-label:'WRR Full Day Preview'" preview-fryer-test/badging.txt
           unzip -tq preview-fryer-test/wrr-full-day-preview.apk
           printf '%s\n' "$(git rev-parse HEAD)" > preview-fryer-test/source-commit.txt
           printf '%s\n' 'WRR full-day preview: the whole day (apartment, all six kitchen stations, clock-out, evening, next morning). Its package id still ends in .fryertest so an earlier test install is replaced, not duplicated. One-time isolated test install. Original app/save untouched. Not upgrade-compatible; no retained test signing key.' > preview-fryer-test/INSTALL.txt

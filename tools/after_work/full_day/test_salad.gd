@@ -85,8 +85,10 @@ func run() -> void:
 	var k = s.salad
 	check("house salad ticket first, romaine next",k.ticket().name == "HOUSE SALAD" and k.next_item() == 0)
 	# Deliberate miss: a bin that isn't next on the ticket. Buzz, nothing added.
+	await frames(2); check("the slips chip starts at none",s.get("slip_chip") != null and s.slip_chip.visible and s.slip_label.text == "No slips yet")
 	await tap_bin(4)
 	check("wrong bin is a miss and adds nothing",k.added.is_empty() and k.misses == 1 and k.shake > 0.0 and k.hint.text in k.WRONG)
+	await frames(2); check("the slip shows on the slips chip (%s)" % s.slip_label.text,s.slip_chip.visible and s.slip_label.text == "1 slip")
 	await tap_bin(0)
 	check("tapping the right bin adds it",k.added == [0] and k.next_item() == 2)
 	await snap("salad-02-greens")

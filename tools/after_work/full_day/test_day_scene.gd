@@ -194,6 +194,33 @@ func check_finished_pause() -> void:
 		check("journal scroll reaches lower text",s.journal_scroll.scroll_vertical > 0 and s.replay.is_visible_in_tree())
 	else: check("journal content fits without scrolling",s.journal_text.size.y <= s.journal_scroll.size.y + 1)
 	if s.paused_preview: s.toggle_pause() # Restore fixture so the rest of the suite can run red.
+## Walking keeps its speed on a slow device (Blitzo's box ran ~3 fps): stick and keyboard, measured in wall time.
+## Headless only: rendered runs use --fixed-fps, where every frame is the same short step anyway.
+func check_low_fps_walk() -> void:
+	for mode in ["stick","keyboard"]:
+		var saved: Dictionary = s.loop.state.duplicate(true); var start: Vector3 = s.player.position
+		Engine.max_fps = 3
+		var key := InputEventKey.new(); key.physical_keycode = KEY_D; key.keycode = KEY_D
+		if mode == "stick": s.stick = Vector2(1,0)
+		else: key.pressed = true; Input.parse_input_event(key)
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 700: await process_frame
+		var t := (Time.get_ticks_msec() - t0) / 1000.0 # wall time: what a player on a slow phone actually waits
+		if mode == "stick": s.stick = Vector2.ZERO
+		else: key.pressed = false; Input.parse_input_event(key)
+		Engine.max_fps = 0
+		var moved: float = Vector2(s.player.position.x-start.x,s.player.position.z-start.z).length()
+		check("at 3 fps the %s still walks at full speed (%.2f of %.2f m)" % [mode,moved,s.SPEED*t],moved > s.SPEED*t*.85)
+		await phys(3); s.player.position = start; s.loop.state = saved; await phys(3)
+## A cold reload right after opening any station (before any progress or mistake) reopens that station.
+func check_reopen_every_station() -> void:
+	for id in ["prep","wash","grill","fryer","salad","pass"]:
+		s.jump_to(id); await phys(3); s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
+		await tap(s.prompt)
+		while s.station_shield > 0.0: await phys(1)
+		check("one tap opens %s before the reload" % id,s.open_station_id() == id)
+		s.queue_free(); await frames(2); await new_scene(); await phys(3)
+		check("a cold reload right after opening %s reopens it" % id,s.open_station_id() == id and s.loop.state.phase == id)
 ## After an action, the next spot is never a mystery: the notice says what's next and an arrow points at it.
 func check_goal_guide(phase: String, spot_name: String, goal_words: String) -> void:
 	await phys(3)
@@ -206,6 +233,13 @@ func check_goal_guide(phase: String, spot_name: String, goal_words: String) -> v
 	check("the arrow points toward the %s" % spot_name,Vector2.from_angle(a.rotation).dot((target-from).normalized()) > .3 or s.hud.get_global_rect().has_point(target) and a.rotation > 1.2 and a.rotation < 1.9)
 	var r: Rect2 = Rect2(Vector2.ZERO,s.hud.size)
 	check("the %s arrow and its name stay on screen" % spot_name,r.has_point(a.position) and r.encloses(Rect2(l.position,l.size)))
+	# Tap-to-walk: one tap on the arrow or its name walks there (real tap on the button over them).
+	await tap(s.goal_tap)
+	var n := 0
+	while s.nearest_spot() != phase and n < 900: await phys(1); n += 1
+	await phys(3)
+	check("tapping the %s arrow walks there (%d frames)" % [spot_name,n],s.nearest_spot() == phase and s.prompt.visible and s.prompt.text == "Use %s" % spot_name)
+	check("arriving stops the walk and the Use prompt takes over",s.auto_target == "" and s.stick == Vector2.ZERO and not g.visible)
 ## Station mistakes belong to one day: a dirty day must not carry into Replay, and a cold reload mid-station keeps them.
 func check_station_marks() -> void:
 	s.grill.misses = 3; s.grill.burns = 1; s.sink.misses = 2 # left over from a dirty day before the replay
@@ -243,6 +277,7 @@ func run() -> void:
 	await new_scene(); s.reset_preview(); await phys(3); await frames(3)
 	check("the 7 AM wake shows the morning window, not the night skyline",s.morning_light and s.window_material.albedo_texture == s.morning_window)
 	check_layout()
+	if DisplayServer.get_name() == "headless": await check_low_fps_walk()
 	check("text size and contrast are findable: the top button says Settings",s.pause_button.text == "Settings" and s.pause_button.visible)
 	await tap(s.pause_button); check("pause opens",s.paused_preview and s.pause_sheet.visible)
 	check("Settings shows text size and contrast",s.large_button.is_visible_in_tree() and s.contrast_button.is_visible_in_tree())
@@ -285,6 +320,7 @@ func run() -> void:
 			if replay_index == 1 and id in ["prep","close","eat"]:
 				await tap(s.save_button); var saved: Dictionary = s.loop.state.duplicate(true); var pos: Vector3 = s.player.position
 				s.queue_free(); await frames(2); await new_scene(); check("resume at "+id,s.loop.state == saved and s.player.position.distance_to(pos)<.12)
+				check("after a reload the message line says how to get there, not an old station's quip",s.notice.text.ends_with(s.WALK_HINT) or s.loop.state.phase in ["evening","morning"])
 			if id == "prep" and replay_index == 0:
 				var t := Time.get_ticks_usec(); await frames(60); print("KITCHEN_PERF mean_ms=",(Time.get_ticks_usec()-t)/60000.0," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		check("next morning correct",s.loop.state.finished and s.loop.state.cash == 2 and s.loop.state.energy == 97 and s.loop.state.day == 8)
@@ -299,4 +335,5 @@ func run() -> void:
 		root.size = Vector2i(915,412); DisplayServer.window_set_size(root.size); await frames(8); await snap("17-wide-wake")
 		await tap(s.prompt); check("wide-phone touch opens ready prompt",s.pending == "ready"); await tap(s.cancel)
 	await check_station_marks()
+	await check_reopen_every_station()
 	s.reset_preview(); quit(1 if fails else 0)

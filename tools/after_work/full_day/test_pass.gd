@@ -86,8 +86,10 @@ func run() -> void:
 	await layout_checks("open"); await snap("pass-01-open")
 	var k = s.pass_ui
 	check("table 4 first, club next",k.ticket().name == "TABLE 4" and k.next_item() == 0)
+	await frames(2); check("the slips chip starts at none",s.get("slip_chip") != null and s.slip_chip.visible and s.slip_label.text == "No slips yet")
 	await tap_bin(1)
 	check("wrong item is a miss and adds nothing",k.added.is_empty() and k.misses == 1 and k.shake > 0.0 and k.hint.text in k.wrong_lines())
+	await frames(2); check("the slip shows on the slips chip (%s)" % s.slip_label.text,s.slip_chip.visible and s.slip_label.text == "1 slip")
 	var bell: Vector2 = k.bell_rect.get_center(); touch(bell,true); await frames(2); touch(bell,false); await frames(2)
 	check("ringing the bell on an empty plate is a miss and sends nothing",k.added.is_empty() and k.misses == 2 and k.hint.text == k.EARLY_BELL)
 	await tap_bin(0)
