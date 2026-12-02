@@ -411,6 +411,8 @@ func update_goal_guide(delta: float) -> void:
 		goal_label.position = Vector2(clampf(lp.x,8,sz.x-goal_label.size.x-8),clampf(lp.y,safe.position.y-30,safe.end.y))
 	goal_tap.position = Vector2(minf(goal_label.position.x,goal_arrow.position.x-40),minf(goal_label.position.y,goal_arrow.position.y-40))-Vector2(10,10)
 	goal_tap.size = Vector2(maxf(goal_label.size.x,80)+20,goal_label.size.y+100)
+	# Keep the whole tap target on screen: pinned to the left edge, the name used to push it a few pixels off.
+	goal_tap.position = goal_tap.position.clamp(Vector2.ZERO,(sz-goal_tap.size).max(Vector2.ZERO))
 	goal_guide.show()
 func apply_accessibility() -> void:
 	if not pause_sheet: return

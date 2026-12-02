@@ -499,5 +499,5 @@ The close card's grade now comes from how the six kitchen stations actually went
 - **Stale lines.**
   - After the pass, the notice says "Next: Clock out at the Pass" with the Use prompt.
   - The slips chip hides as soon as a station closes.
-  - A finished round's quip ("Table 4 out…", "One shelf rotated…") shows for 2.5 s, then the next round's own hint returns (`QUIP_SECONDS` in each station).
+  - A finished round's quip ("Table 4 out…", "One shelf rotated…") shows for 2.5 s, then the next round's own hint returns (`QUIP_SECONDS` in prep, dish pit, fryer, salad and pass; the grill stays byte-identical to dfcc670 by gate, and its quip already ends with the next step's hint).
 - **The web full-day check now also taps Replay day on the next-morning card.**

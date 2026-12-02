@@ -228,11 +228,14 @@ func check_goal_tap_every_leg() -> void:
 		while s.nearest_spot() != id and n < 900: await phys(1); n += 1
 		check("%s: one tap on the arrow walks there (%d frames)" % [id,n],s.nearest_spot() == id)
 	# Pinned to the edge for certain: the dish sink from the far end of the kitchen.
-	s.jump_to("wash"); await phys(3); s.player.position = Vector3(4.6,0,1.2); s.update_camera(); await phys(6)
+	s.jump_to("wash"); await phys(3); s.player.position = Vector3(4.6,0,1.2); s.update_camera()
+	var w := 0
+	while w < 90 and not (s.goal_guide.visible and not is_equal_approx(s.goal_arrow.rotation, PI/2)): await phys(1); w += 1
 	var target: Vector2 = s.camera.unproject_position(s.DAY_SPOTS.wash[1] + Vector3(0,1.0,0))
-	var off: bool = not Rect2(Vector2.ZERO,s.hud.size).has_point(target)
-	var pr: Rect2 = s.goal_tap.get_global_rect()
-	check("pinned arrow: the sink is off screen and the arrow sits at the edge, tappable",off and s.goal_guide.visible and not is_equal_approx(s.goal_arrow.rotation, PI/2) and Rect2(Vector2.ZERO,s.hud.size).encloses(pr))
+	var screen := Rect2(Vector2.ZERO,s.hud.size); var pr: Rect2 = s.goal_tap.get_global_rect()
+	check("pinned arrow: the sink is off screen (%s in %s)" % [target,s.hud.size],not screen.has_point(target))
+	check("pinned arrow: the guide shows, pinned to the edge (visible %s, rotation %.2f, %d frames)" % [s.goal_guide.visible,s.goal_arrow.rotation,w],s.goal_guide.visible and not is_equal_approx(s.goal_arrow.rotation, PI/2))
+	check("pinned arrow: its tap target is on screen (%s)" % pr,pr.size.x > 60 and screen.encloses(pr))
 	var pc: Vector2 = root.get_final_transform() * pr.get_center()
 	for down in [true,false]:
 		var e2 := InputEventScreenTouch.new(); e2.index = 0; e2.pressed = down; e2.position = pc; Input.parse_input_event(e2); Input.flush_buffered_events(); await frames(2)
