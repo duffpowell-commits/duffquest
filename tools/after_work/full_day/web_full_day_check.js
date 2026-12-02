@@ -1,10 +1,11 @@
 // Fresh-save full day in the exported web build, real CDP touches only (390x844), no shortcuts.
-// Usage: node web_full_day_check.js <url> <outdir> <full_day_route.json> [wrongSaladPicks] [wrongPassPicks]
+// Usage: node web_full_day_check.js <url> <outdir> <full_day_route.json> [wrongSaladPicks] [wrongPassPicks] [cpuThrottle]
+// Each walk: tap the game's gold arrow (tap-to-walk) and wait for the Use prompt; the evening (no arrow) replays the route.
 // Walks are replayed from full_day_route.json (recorded by record_route.gd with the route test's pathfinding) and
 // closed-loop: each walk stops when the "Use <spot>" prompt's gold border shows (screenshot pixels), else a small
 // square search. Stations: one tap on Use, then the big button until done. Cards: Use, then Confirm.
 const { chromium } = require('playwright'); const fs = require('fs');
-const [,, url, out, routeFile, saladArg, passArg] = process.argv; const WRONG = { salad: [parseInt(saladArg || '0'), 107, 979], pass: [parseInt(passArg || '0'), 270, 797] }; // SPRING MIX while ROMAINE is next; BURGER while CLUB is next const route = JSON.parse(fs.readFileSync(routeFile));
+const [,, url, out, routeFile, saladArg, passArg, throttleArg] = process.argv; const THROTTLE = parseFloat(throttleArg || '1'); const WRONG = { salad: [parseInt(saladArg || '0'), 107, 979], pass: [parseInt(passArg || '0'), 270, 797] }; // SPRING MIX while ROMAINE is next; BURGER while CLUB is next const route = JSON.parse(fs.readFileSync(routeFile));
 const route = JSON.parse(fs.readFileSync(routeFile));
 const K = 390 / 540; const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BUDGET = { prep: 20, wash: 45, grill: 75, fryer: 75, salad: 12, pass: 12 }; // seconds of big-button taps
@@ -12,6 +13,9 @@ const BUDGET = { prep: 20, wash: 45, grill: 75, fryer: 75, salad: 12, pass: 12 }
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage(); const cdp = await ctx.newCDPSession(page);
+  // Slow device: Chrome's CPU throttle (rate N = N times slower), so the game runs at a low frame rate.
+  if (THROTTLE > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+  const fpsNow = async () => page.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(f); }));
   let n = 0; const shot = async name => { await page.screenshot({ path: `${out}/${String(++n).padStart(2,'0')}-${name}.png` }); console.log('shot', name, new Date().toISOString().slice(11,19)); };
   const t = (type, x, y, id = 1) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x*K, y: y*K, id }] });
   const tap = async (x, y) => { await t('touchStart', x, y, 2); await sleep(90); await t('touchEnd', x, y, 2); await sleep(300); };
@@ -35,6 +39,15 @@ const BUDGET = { prep: 20, wash: 45, grill: 75, fryer: 75, salad: 12, pass: 12 }
       return n > 20 ? [sx / n, sy / n + 150 + 45] : null; /* the arrow and name sit ~45 px above the spot */ }, b64);
   };
   const pulse = async (dx, dz, ms) => { await t('touchStart', ox, oy); await sleep(40); await t('touchMove', ox + dx*58, oy + dz*58); await sleep(ms); await t('touchEnd', ox, oy); await sleep(250); };
+  // Tap-to-walk: tap the gold arrow (or its name) the game draws toward the next spot, then wait for its Use prompt.
+  const tapWalk = async () => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const g = await arrowCentre(); if (!g) return false;
+      await t('touchStart', g[0] / K, (g[1] - 45) / K, 2); await sleep(90); await t('touchEnd', 0, 0, 2);
+      const end = Date.now() + 60000; while (Date.now() < end) { await sleep(700); if (await promptVisible()) return true; }
+    }
+    return false;
+  };
   const walk = async moves => {
     if (moves.length) { await t('touchStart', ox, oy); await sleep(40);
       for (const [dx, dz, frames] of moves) { await t('touchMove', ox + dx*58, oy + dz*58); await sleep(frames * 1000 / 60);
@@ -54,9 +67,12 @@ const BUDGET = { prep: 20, wash: 45, grill: 75, fryer: 75, salad: 12, pass: 12 }
       for (let i = 0; i < len; i++) { await pulse(dx, dz, 160); if (await promptVisible()) { console.log('found after search'); return true; } } if (side) len++; }
     return false;
   };
-  await page.goto(url); await sleep(25000); await shot('fresh-wake');
+  await page.goto(url); await sleep(25000 * Math.max(1, THROTTLE / 2)); await shot('fresh-wake'); console.log('fps', (await fpsNow()).toFixed(1), 'throttle', THROTTLE);
   for (const leg of route) {
-    const ok = await walk(leg.moves); await shot(`at-${leg.id}`); console.log('reached', leg.id, ok);
+    let ok = await promptVisible(), how = 'already there';
+    if (!ok && await arrowCentre()) { ok = await tapWalk(); how = 'tap-to-walk'; }
+    if (!ok) { ok = await walk(leg.moves); how = 'joystick'; }
+    await shot(`at-${leg.id}`); console.log('reached', leg.id, ok, how);
     await tap(leg.prompt[0], leg.prompt[1]); await sleep(1000);
     if (leg.confirm) { await shot(`${leg.id}-card`); await tap(leg.confirm[0], leg.confirm[1]); await sleep(2500); await shot(`${leg.id}-done`); continue; }
     await sleep(600); await shot(`${leg.id}-station`);
