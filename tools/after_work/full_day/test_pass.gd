@@ -194,14 +194,22 @@ func run() -> void:
 	check("jumped day resumes at the pass",s.loop.state.phase == "pass" and s.loop.history.size() == 7)
 	# The opening tap is shielded: a tap on an item right as the station opens is never a miss or an add.
 	s.player.position = s.DAY_SPOTS.pass[1]; await physics_frame; s.nearest = s.nearest_spot(); s.refresh(); await frames(2)
+	var opened_at := Time.get_ticks_msec()
 	await tap(s.prompt)
 	k = s.pass_ui
-	check("station input is shielded right after it opens",s.pass_open and s.station_shield > 0.0 and s.shield.visible)
+	check("opening the station raises the shield for its own tap",s.pass_open and s.shield_until_ms >= opened_at + 100)
+	# The shield is 0.12 s of real time, shorter than a rendered tap: raise it again and tap in the same frame.
+	s.raise_shield()
+	check("station input is shielded right after it opens",s.station_shield > 0.0 and s.shield.visible)
 	var m0: int = k.misses
-	await tap_bin(1); await tap_bin(0)
+	var bp: Vector2 = k.bins[1].get_center(); touch(bp,true); touch(bp,false)
+	await frames(2)
 	check("a tap during the shield is neither a miss nor an add",k.misses == m0 and k.added.is_empty())
 	while s.station_shield > 0.0: await physics_frame
 	check("the shield lifts on its own",not s.shield.visible)
+	# The first tap after it acts (Blitzo: the first tap on a station used to be swallowed).
+	await tap_bin(1)
+	check("the first tap after the shield acts (a wrong pick counts and shows)",k.misses == m0 + 1 and s.slip_label.text != "No slips yet")
 	# Ticket 2's miss line names Table 7 (it used to always say Table 4).
 	var t1_until := Time.get_ticks_msec() + 20000
 	while k.bowl == 0 and Time.get_ticks_msec() < t1_until:
