@@ -314,12 +314,12 @@ func draw_bowl(hc: bool) -> void:
 	for k in added.size():
 		var bin: int = added[k]; var col := Color(.7, .7, .7) if hc else item_color(bin)
 		var bounce := (1.0 - drop_t) if k == added.size() - 1 else 1.0
-		if k < 2 and not hc and Food.tex(FOOD[bin]) != null:
+		if k < 2 and Food.tex(FOOD[bin]) != null:
 			# Greens: a heap of leaves; topping: a scatter on top. Fixed per bowl, so it never flickers.
 			var n := 7 if k == 0 else 5
 			for j in n:
 				var a := fr.randf() * TAU; var d := sqrt(fr.randf()) * rr * (.42 if k == 0 else .4)
-				Food.at(self, FOOD[bin], c + Vector2(cos(a), sin(a)) * d, rr * (.95 if k == 0 else .5) * bounce, fr.randf_range(-.9, .9))
+				Food.at(self, Food.hc_id(FOOD[bin]) if hc else FOOD[bin], c + Vector2(cos(a), sin(a)) * d, rr * (.95 if k == 0 else .5) * bounce, fr.randf_range(-.9, .9))
 			continue
 		match k:
 			0:
@@ -346,7 +346,9 @@ func draw_bin(i: int, hc: bool) -> void:
 	draw_rect(r, Color(.2, .2, .2) if hc else P.STEEL.darkened(.05))
 	var inner := r.grow(-6); inner.size.y -= 20 + (3 if large else 0)
 	draw_rect(inner, Color(.45, .45, .45) if hc else item_color(i))
-	if not hc and Food.tex(FOOD[i]) != null:
+	if hc and Food.hc_tile(self, FOOD[i], inner):
+		pass # High contrast: the same food sprite on a black tile, white frame.
+	elif not hc and Food.tex(FOOD[i]) != null:
 		draw_rect(inner, P.STEEL_DARK.lightened(.35)) # the pan's inside
 		Food.fit(self, FOOD[i], inner.grow(-3))
 	elif not hc:

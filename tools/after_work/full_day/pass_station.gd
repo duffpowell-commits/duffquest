@@ -304,7 +304,10 @@ func _draw() -> void:
 	draw_bell(hc)
 	for i in bins.size(): draw_bin(i, hc)
 	if holding >= 0 and holding != BELL and drag_at.distance_to(press_at) > TAP_SLOP:
-		if hc or not Food.at(self, FOOD[holding], drag_at, 64.0):
+		if hc: # high contrast: the sprite on a black disc with a white ring
+			draw_circle(drag_at, 36, Color.BLACK)
+			draw_arc(drag_at, 36, 0, TAU, 28, Color.WHITE, 3.0)
+		if not Food.at(self, Food.hc_id(FOOD[holding]) if hc else FOOD[holding], drag_at, 64.0):
 			draw_circle(drag_at, 22, Color.WHITE if hc else item_color(holding))
 			draw_arc(drag_at, 22, 0, TAU, 20, Color.BLACK, 2.0)
 	if tag_t > 0.0 and tag_text != "":
@@ -344,9 +347,9 @@ func draw_bowl(hc: bool) -> void:
 	for k in mini(added.size(), 2):
 		var bin: int = added[k]; var col := Color(.7, .7, .7) if hc else item_color(bin)
 		var bounce := (1.0 - drop_t) if k == added.size() - 1 and bin != BELL else 1.0
-		if k == 0 and not hc and Food.at(self, FOOD[bin], c + Vector2(-rr * .12, -rr * .1), rr * 1.25 * bounce):
+		if k == 0 and Food.at(self, Food.hc_id(FOOD[bin]) if hc else FOOD[bin], c + Vector2(-rr * .12, -rr * .1), rr * 1.25 * bounce):
 			pass # Sandwich sprite, centred on the plate.
-		elif k > 0 and not hc and bin < FOOD.size() and Food.at(self, FOOD[bin], c + Vector2(rr * .5, rr * .45), rr * .62 * bounce):
+		elif k > 0 and bin < FOOD.size() and Food.at(self, Food.hc_id(FOOD[bin]) if hc else FOOD[bin], c + Vector2(rr * .5, rr * .45), rr * .62 * bounce):
 			pass # Garnish sprite at the side of the plate.
 		elif k == 0:
 			# Sandwich: a square cut on the diagonal, the two halves pulled slightly apart, filling at the cut.
@@ -401,7 +404,9 @@ func draw_bin(i: int, hc: bool) -> void:
 	draw_rect(inner, Color(.3, .3, .3) if hc else P.CERAMIC_RIM.darkened(.05))
 	var c := inner.get_center(); var rr := minf(inner.size.x, inner.size.y) * .38
 	var col := Color(.65, .65, .65) if hc else item_color(i)
-	if not hc and Food.fit(self, FOOD[i], inner.grow(-3)):
+	if hc and Food.hc_tile(self, FOOD[i], inner):
+		pass # High contrast: the same portion sprite on a black tile, white frame.
+	elif not hc and Food.fit(self, FOOD[i], inner.grow(-3)):
 		pass # Plate-ready portion sprite under the lamp.
 	elif i < 3:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-rr, rr * .6), c + Vector2(rr, rr * .6), c + Vector2(0, -rr * .8)]), col)

@@ -53,6 +53,18 @@ with a dark outline. Same nodes, positions and boards; draw count unchanged. Ren
 and the bed read well up close. The flattest thing left is the dining-room window glass (plain blue-grey panes). That's
 marginal, so it's left as it is under the "fix only what's clearly weak" rule. No art change in this step.
 
+## High contrast shows the food (batch 7)
+A check of the packaged APK (#245 a97bce69) found that high contrast drew the old placeholder shapes. The food art was
+skipped whenever `hc` was on. Now, in high contrast:
+- Tiles (pass, salad pans) show the food on a black tile with a 3 px white frame (`Food.hc_tile`). Labels, gold
+  ticket highlight and white outlines are unchanged.
+- Plate, bowl, prep tubs and the drag ghost draw the food too.
+- Each sprite uses an `<id>_hc.png` copy with a white halo around its silhouette (`make_food.py`), so dark food and the
+  black ink outline still separate from black.
+Contrast: halo and frame vs black 21:1. Label text white on #333 12.6:1 (unchanged). The old high-contrast shapes were
+3.5:1. The normal-contrast look is unchanged. Renders: `high_contrast_food_before_after.png` (390x844) and
+`high_contrast_food_{844x390,360x800}.png`.
+
 ## Pre-baked textures
 `kitchen_dress.gd` used to build its five textures pixel by pixel when the kitchen loaded (about 110 ms on a desktop,
 more on a phone). They are now baked to `art/kitchen_tex/*.png`, each with a minimal `.import` that turns mipmaps on.

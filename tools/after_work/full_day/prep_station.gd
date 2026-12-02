@@ -355,14 +355,14 @@ func draw_tub(i: int, hc: bool) -> void:
 	var food := food_color(item)
 	var fill := Rect2(r.position + Vector2(4, r.size.y * .3), Vector2(r.size.x - 8, r.size.y * .66))
 	draw_rect(fill, Color(.3, .3, .3) if hc else food)
-	if not hc and Food.tex(FOOD.get(item, "")) != null:
-		# Packed tub: the food sprite tiled through the clear quart, fixed per tub.
+	if Food.tex(FOOD.get(item, "")) != null:
+		# Packed tub: the food sprite tiled through the clear quart, fixed per tub (on black in high contrast).
 		var fr := RandomNumberGenerator.new(); fr.seed = day * 31 + shelf * 7
-		draw_rect(fill, food.darkened(.2))
+		draw_rect(fill, Color.BLACK if hc else food.darkened(.2))
 		var span := minf(fill.size.x * .48, fill.size.y * .4)
 		for k in 6:
 			var at := fill.position + Vector2(fill.size.x * (.3 + .4 * (k % 2)), fill.size.y * (.2 + .3 * (k / 2)))
-			Food.at(self, FOOD[item], at, span, fr.randf_range(-.6, .6))
+			Food.at(self, Food.hc_id(FOOD[item]) if hc else FOOD[item], at, span, fr.randf_range(-.6, .6))
 	elif not hc:
 		# Food texture: a scatter of lighter and darker bits, fixed per tub.
 		var fr := RandomNumberGenerator.new(); fr.seed = day * 31 + shelf * 7

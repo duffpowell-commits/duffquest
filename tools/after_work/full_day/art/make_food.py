@@ -304,6 +304,18 @@ def make_adapted():
     save_img(hue_to_green(kf("onion")), "jalapeno")
 
 
+def make_hc_variants():
+    """High-contrast copies (<id>_hc.png): the sprite on a solid white halo around its silhouette, so dark food and
+    the black ink outline still separate from the black high-contrast tile (halo vs black 21:1)."""
+    for f in sorted(OUT.glob("*.png")):
+        if f.stem.endswith("_hc"): continue
+        im = Image.open(f).convert("RGBA"); pad = 6
+        big = Image.new("RGBA", (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0)); big.paste(im, (pad, pad), im)
+        a = big.getchannel("A").point(lambda v: 255 if v > 90 else 0).filter(ImageFilter.MaxFilter(9))
+        halo = Image.new("RGBA", big.size, (255, 255, 255, 0)); halo.putalpha(a)
+        halo.alpha_composite(big); halo.save(OUT / f"{f.stem}_hc.png", optimize=True)
+
+
 if __name__ == "__main__":
-    for f in (make_club, make_burger, make_melt, make_chips, make_slaw, make_cheddar_shreds, make_adapted): f()
+    for f in (make_club, make_burger, make_melt, make_chips, make_slaw, make_cheddar_shreds, make_adapted, make_hc_variants): f()
     print("wrote", sorted(p.name for p in OUT.glob("*.png")))
