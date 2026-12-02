@@ -115,3 +115,12 @@ Branch `art/wrr-art-002` off frozen #245 head e1f96ac; integrates only after Bli
   after: inside this box's noise. Not a phone benchmark.
 - Capture: `food_shots.gd` (salad + prep tubs, normal and high contrast) and new close views in `art_shots.gd`; both
   excluded from the exports. Sheets: `docs/renders/wrr_art/art002/`.
+- **Dressing and fryer (Duff's Contrast screenshots, Vig 17:31).** The bowl's dressing was a hard geometric spiral.
+  `salad_station.gd` `draw_dressing()` now pours three uneven passes that thin and pool, with a wet sheen: ranch creamy
+  with herb flecks, vinaigrette a thin translucent balsamic with olive-oil beads. High contrast keeps the real colour on
+  a black outline. `fryer_station.gd`: high contrast keeps the fries' colour with a black outline per baton (grey read
+  as wood); the basket gets a rolled rim, corner rods, skids, a front hook and old-oil spots. Draw-only; touch geometry
+  and `basket_rect` unchanged. Sheet: `docs/renders/wrr_art/art002/dressing_fryer_before_after_390x844.png`.
+- **Not fixed: grey patty in high contrast.** `grill_station.gd:635` greyscales the patty in high contrast, and that file
+  is held byte-identical to dfcc670 by the CI grill gate. Fixing it needs the lead's OK to change the gate (one line:
+  keep the browned hue, add a dark rim).
