@@ -356,9 +356,9 @@ func walk_cell(w: Dictionary, p: Vector3) -> Vector2i:
 			if d < best: best = d; found = id
 	return found
 func walk_to(id: String) -> void:
-	if id == "" or not DAY_SPOTS.has(id): return
+	if id == "" or goal_spot(id).is_empty(): return
 	var w := walk_grid(); var g: AStarGrid2D = w.grid
-	var a := walk_cell(w,player.position); var b := walk_cell(w,DAY_SPOTS[id][1])
+	var a := walk_cell(w,player.position); var b := walk_cell(w,goal_spot(id)[1])
 	if a.x < 0 or b.x < 0: return
 	auto_path = []
 	for c in g.get_id_path(a,b): auto_path.append(Vector3(w.offset.x+c.x*.2,0,w.offset.y+c.y*.2))
@@ -370,29 +370,34 @@ func stop_walk() -> void:
 func follow_walk() -> void:
 	if auto_target == "": return
 	var keys := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_RIGHT)
-	if stick_id >= 0 or keys or not pending.is_empty() or loop.state.phase != auto_target or nearest_spot() == auto_target: stop_walk(); return
+	if stick_id >= 0 or keys or not pending.is_empty() or goal_target() != auto_target or nearest_spot() == auto_target: stop_walk(); return
 	while auto_path.size() and Vector2(auto_path[0].x-player.position.x,auto_path[0].z-player.position.z).length() < .12: auto_path.pop_front()
 	if auto_path.is_empty(): stop_walk(); return
 	stick = Vector2(auto_path[0].x-player.position.x,auto_path[0].z-player.position.z).normalized()
 ## Shown while walking to the next spot; hidden at the spot (its Use prompt takes over), in a station, a card or the pause sheet.
+## The spot for a goal id: a day phase's spot, or an evening spot (the bed).
+func goal_spot(id: String) -> Array: return DAY_SPOTS[id] if DAY_SPOTS.has(id) else SPOTS.get(id, [])
+const EVENING_GOAL := "Sleep at the bed when you're done"
 func goal_target() -> String:
 	var phase: String = loop.state.phase
-	if not active or loop.state.finished or not DAY_SPOTS.has(phase) or not pending.is_empty() or paused_preview: return ""
-	if nearest_spot() == phase: return ""
-	return phase
+	if not active or loop.state.finished or not pending.is_empty() or paused_preview: return ""
+	# The evening's way to the next morning is the bed (Blitzo couldn't find it: no line, no arrow).
+	var id := "bed" if phase == "evening" else phase
+	if goal_spot(id).is_empty() or nearest_spot() == id: return ""
+	return id
 func update_goal_guide(delta: float) -> void:
 	if not goal_guide: return
 	if quip_until_ms > 0 and Time.get_ticks_msec() > quip_until_ms and notice and not notice.text.ends_with(WALK_HINT): quip_until_ms = 0; refresh()
 	var id := goal_target()
 	if id == "": goal_guide.hide(); return
 	goal_time += delta
-	var sz := hud.size; var spot: Vector3 = DAY_SPOTS[id][1] + Vector3(0,1.0,0)
+	var sz := hud.size; var spot: Vector3 = goal_spot(id)[1] + Vector3(0,1.0,0)
 	var p := camera.unproject_position(spot); var behind := camera.is_position_behind(spot)
 	var n: Control = hud.get_node("NoticePanel")
 	var safe := Rect2(Vector2(40,pause_button.position.y+pause_button.size.y+40),Vector2.ZERO)
 	safe.end = Vector2(sz.x-40,minf(n.position.y,prompt.position.y)-40)
 	var bob := sin(goal_time*5.0)*6.0
-	goal_label.text = DAY_SPOTS[id][0]; goal_label.reset_size()
+	goal_label.text = goal_spot(id)[0]; goal_label.reset_size()
 	if not behind and safe.has_point(p):
 		# On screen: an arrow pointing down at the spot, the name above it.
 		goal_arrow.rotation = PI/2; goal_arrow.position = p + Vector2(0,-50+bob)
@@ -448,7 +453,9 @@ func layout_hud() -> void:
 		b.position = Vector2(sz.x-12-(3-i)*(btn_w+8),112 if portrait else 12); b.size = Vector2(btn_w,btn_h)
 	if slip_chip:
 		# Save and Reset hide inside a station; the chip takes their place, next to Settings.
-		slip_chip.position = Vector2(sz.x-12-2*(btn_w+8)+8,112 if portrait else 12); slip_chip.size = Vector2(2*btn_w,btn_h)
+		# Portrait: inside the opaque top bar, right side, so it never covers a kitchen sign (Blitzo: over "ORDER UP").
+		if portrait: slip_chip.position = Vector2(sz.x-12-12-200,12+16); slip_chip.size = Vector2(200,60)
+		else: slip_chip.position = Vector2(sz.x-12-2*(btn_w+8)+8,12); slip_chip.size = Vector2(2*btn_w,btn_h)
 	joy.position = Vector2(18,sz.y-170); joy.size = Vector2(140,140)
 	prompt.position = Vector2(sz.x-248,sz.y-102); prompt.size = Vector2(236,82); prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	n.position = Vector2(12,sz.y-264) if portrait else Vector2(174,sz.y-100)
@@ -521,7 +528,7 @@ func update_card() -> void:
 		confirm.text = "Keep sending" if sent else "Work the pass"
 	if pending == "close":
 		var g: Dictionary = loop.grade_summary()
-		card_body.text = "Grade %s  (%d%%)  |  8 station records\n%s\n+$72 pay (fixed)  |  -20 energy  |  -5 rapport (late night)" % [g.grade, int(round(g.avg * 100.0)), loop.breakdown()]
+		card_body.text = "Grade %s  (%d%%)  |  6 stations graded\n%s\n+$72 pay (fixed)  |  -20 energy  |  -5 rapport (long shift)" % [g.grade, int(round(g.avg * 100.0)), loop.breakdown()]
 		if loop.shortcut: card_body.text += "\nReview shortcut: earlier stations auto-completed."
 		confirm.text = "Collect pay"
 ## Mistakes at a station live in the day loop: a reload restores them, a new day starts clean.
@@ -709,6 +716,10 @@ func refresh() -> void:
 		# The world marker stays clear of the HUD; its matching prompt is always readable.
 		if in_kitchen or portrait: spot_label.visible = false
 		layout_hud.call_deferred()
+	if hud and notice and loop.state.phase == "evening" and not loop.state.finished:
+		var said: String = status if status != "" and status != "Saved" else "Fridge, couch, bills, laundry and the door are open too."
+		if nearest_spot() == "bed" and prompt.visible: said = "You're here: tap %s." % prompt.text
+		notice.text = "Next: %s\n%s" % [EVENING_GOAL,said]
 	if not hud or loop.state.phase in ["evening","morning"]: return
 	var clock: int = loop.state.day_clock
 	var hour: int = int(clock/60)%12

@@ -242,7 +242,7 @@ func update_text() -> void:
 	hint.text = HINTS[stage]
 	tap_button.text = QUEUED_TEXT[stage] if queued else TAP_TEXT[stage]; tap_button.disabled = false
 
-func say(text: String) -> void: hint.text = text
+func say(text: String) -> void: hint.text = text; quip_left = 0.0 # a new line wins over the round quip
 
 func freeze(on: bool) -> void:
 	frozen = on; release_pointer()

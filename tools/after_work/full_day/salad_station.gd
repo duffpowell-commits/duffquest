@@ -179,7 +179,7 @@ func update_text() -> void:
 	hint.text = "Tap the %s from the ticket, or drag it in" % STEP_NAMES[added.size()].to_lower()
 	tap_button.text = "Tap: add %s" % BINS[next_item()].to_lower(); tap_button.disabled = false
 
-func say(text: String) -> void: hint.text = text
+func say(text: String) -> void: hint.text = text; quip_left = 0.0 # a new line wins over the round quip
 
 func freeze(on: bool) -> void:
 	frozen = on; release_pointer()

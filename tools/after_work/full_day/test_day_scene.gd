@@ -318,7 +318,12 @@ func run() -> void:
 	check("Settings shows text size and contrast",s.large_button.is_visible_in_tree() and s.contrast_button.is_visible_in_tree())
 	var held: float = s.clock_accum; await phys(10)
 	check("paused time holds",s.clock_accum == held)
-	await tap(s.large_button); await tap(s.contrast_button); await frames(3)
+	# Each Settings button changes only its own setting (Blitzo thought they once toggled together).
+	var lt0: bool = s.large_text; var hc0: bool = s.high_contrast
+	await tap(s.large_button); await frames(3)
+	check("Text changes text size only",s.large_text != lt0 and s.high_contrast == hc0 and s.large_button.text == ("Text: large" if s.large_text else "Text: standard"))
+	await tap(s.contrast_button); await frames(3)
+	check("Contrast changes contrast only",s.high_contrast != hc0 and s.large_text != lt0 and s.contrast_button.text == ("Contrast: high" if s.high_contrast else "Contrast: standard"))
 	check("large text and high contrast",s.large_text and s.high_contrast)
 	check_layout(); await snap("pause-accessibility")
 	await tap(s.pause_resume); check("resume restores navigation",not s.paused_preview and s.joy.visible)
@@ -355,6 +360,18 @@ func run() -> void:
 				check("a clean big-button shift grades S from all six stations, pay still fixed",s.loop.state.grade == "S" and s.loop.station_results.size() == 6)
 				check("the clock-out line names the card's grade",s.loop.state.last.contains("Grade %s." % s.loop.state.grade))
 			if id == "home": check("home and original outfit restored",not s.in_kitchen and not s.actor.has_meta("line_cook_apron"))
+			if id == "home":
+				# The evening says how to reach the next morning, and the arrow walks you to the bed.
+				await phys(4)
+				check("evening: the line says to sleep at the bed",s.notice.text.begins_with("Next: " + s.EVENING_GOAL))
+				check("evening: an arrow points to the Bed",s.goal_guide.visible and s.goal_label.text == "Bed")
+				var here: Vector3 = s.player.position
+				await tap(s.goal_tap)
+				var en := 0
+				while s.nearest_spot() != "bed" and en < 1200: await phys(1); en += 1
+				await phys(3)
+				check("evening: tapping the arrow walks to the bed (%d frames) and the prompt offers it" % en,s.nearest_spot() == "bed" and s.prompt.visible and s.notice.text.contains("You're here: tap"))
+				s.player.position = here; await phys(3)
 			if id == "home": check("after the late shift the window is night again",not s.morning_light and s.window_material.albedo_texture == s.evening_window)
 			if id == "bed": check("the next morning shows the morning window",s.morning_light and s.window_material.albedo_texture == s.morning_window)
 			if replay_index == 1 and id in ["prep","close","eat"]:

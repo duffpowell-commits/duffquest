@@ -197,7 +197,21 @@ func run():
 	check("a clean station scores 1.0",is_equal_approx(D.station_score("fryer",0,0),1.0))
 	check("a burn costs more than a slip",D.station_score("grill",1,1) < D.station_score("grill",1,0))
 	check("a burn is charged once, as a burn",is_equal_approx(D.station_score("fryer",1,1),1.0 - D.BURN_COST))
-	check("scores never drop below the floor",is_equal_approx(D.station_score("salad",50,0),.55))
+	check("scores never drop below the floor",is_equal_approx(D.station_score("salad",50,0),D.STATION_FLOOR) and is_equal_approx(D.STATION_FLOOR,.30))
+	# Duff's Dec 2 targets, each a whole day: clean = S, 4 minor slips = A, 16 deliberate wrong picks = B or lower,
+	# burns weigh more than slips. Built through the real result path; pay stays $72 in every case.
+	var targets := [["clean day",{},"S"],["1 slip",{"salad":[1,0]},"S"],["4 slips, 2 salad + 2 pass",{"salad":[2,0],"pass":[2,0]},"A"],
+		["4 slips at one station",{"salad":[4,0]},"A"],["8 slips, 4 + 4",{"salad":[4,0],"pass":[4,0]},"A"],
+		["16 wrong picks, 8 salad + 8 pass",{"salad":[8,0],"pass":[8,0]},"B"],["1 burn",{"grill":[1,1]},"S"],
+		["2 burns, grill + fryer",{"grill":[1,1],"fryer":[1,1]},"A"],["mixed: 2 burns, 3 salad slips, 2 dish-pit slips",{"fryer":[2,2],"salad":[3,0],"wash":[2,0]},"A"]]
+	for t in targets:
+		var gd = D.new()
+		for id in ["ready","travel"]: gd.choose(id)
+		for id in ["prep","wash","grill","fryer","salad","pass"]:
+			var r: Array = t[1].get(id,[0,0]); gd.record_station_result(id,r[0],r[1]); gd.choose(id)
+		gd.choose("close")
+		check("grade curve: %s = %s (%.1f%%, got %s), pay $72" % [t[0],t[2],gd.grade_summary().avg*100.0,gd.state.grade],gd.state.grade == t[2] and gd.state.shift_pay == 72)
+	check("a burn costs more than a slip",D.BURN_COST > D.MINOR_COST.salad and D.station_score("grill",1,1) < D.station_score("grill",1,0))
 	check("prep has no way to slip",is_equal_approx(D.station_score("prep",9,0),1.0))
 	var gd = D.new()
 	check("results rejected before the station",not gd.record_station_result("grill",1,0))

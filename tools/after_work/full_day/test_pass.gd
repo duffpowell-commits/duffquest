@@ -90,6 +90,7 @@ func run() -> void:
 	await tap_bin(1)
 	check("wrong item is a miss and adds nothing",k.added.is_empty() and k.misses == 1 and k.shake > 0.0 and k.hint.text in k.wrong_lines())
 	await frames(2); check("the slip shows on the slips chip (%s)" % s.slip_label.text,s.slip_chip.visible and s.slip_label.text == "1 slip")
+	check("the slips chip never covers the kitchen: inside the top bar in portrait, in the button row otherwise",not s.portrait or s.hud.get_node("Bar").get_global_rect().encloses(s.slip_chip.get_global_rect()))
 	var bell: Vector2 = k.bell_rect.get_center(); touch(bell,true); await frames(2); touch(bell,false); await frames(2)
 	check("ringing the bell on an empty plate is a miss and sends nothing",k.added.is_empty() and k.misses == 2 and k.hint.text == k.EARLY_BELL)
 	await tap_bin(0)
