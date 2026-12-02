@@ -319,7 +319,7 @@ func draw_bowl(hc: bool) -> void:
 			var n := 7 if k == 0 else 5
 			for j in n:
 				var a := fr.randf() * TAU; var d := sqrt(fr.randf()) * rr * (.42 if k == 0 else .4)
-				Food.at(self, Food.hc_id(FOOD[bin]) if hc else FOOD[bin], c + Vector2(cos(a), sin(a)) * d, rr * (.95 if k == 0 else .5) * bounce, fr.randf_range(-.9, .9))
+				Food.at(self, Food.hc_id(Food.piece(FOOD[bin])) if hc else Food.piece(FOOD[bin]), c + Vector2(cos(a), sin(a)) * d, rr * (.95 if k == 0 else .5) * bounce, fr.randf_range(-.9, .9))
 			continue
 		match k:
 			0:
