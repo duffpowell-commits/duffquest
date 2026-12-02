@@ -96,6 +96,7 @@ func _ready() -> void:
 	get_window().size_changed.connect(update_orientation)
 	update_orientation()
 	loop.resume(storage_path); clock_accum = loop.resume_fraction * clock_seconds_per_minute
+	quip_phase = loop.state.phase; quip_until_ms = 0 # a reload isn't a fresh action: no old quip, just the walk hint
 	player.position = WAKE; sync_zone()
 	await get_tree().physics_frame
 	if loop.has_resume_position and free_position(loop.resume_position): player.position = loop.resume_position
@@ -313,7 +314,7 @@ func update_slip_chip() -> void:
 	var b: int = st.burns if "burns" in st else 0
 	var text := "No slips yet" if st.misses == 0 else Day.result_words({"misses":st.misses,"burns":b})
 	if text != slip_label.text:
-		var bumped := slip_shown != "" and st.misses > 0
+		var bumped: bool = slip_shown != "" and st.misses > 0
 		slip_label.text = text; slip_shown = text
 		if bumped:
 			slip_chip.modulate = Color(1.6,1.2,.7); create_tween().tween_property(slip_chip,"modulate",Color.WHITE,.6)
