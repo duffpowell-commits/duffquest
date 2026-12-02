@@ -325,6 +325,10 @@ func run() -> void:
 	await tap(s.contrast_button); await frames(3)
 	check("Contrast changes contrast only",s.high_contrast != hc0 and s.large_text != lt0 and s.contrast_button.text == ("Contrast: high" if s.high_contrast else "Contrast: standard"))
 	check("large text and high contrast",s.large_text and s.high_contrast)
+	# High contrast reaches the Settings button and the slips chip too (Blitzo: dim chips at the pass).
+	var pb: StyleBoxFlat = s.pause_button.get_theme_stylebox("normal"); var cb: StyleBoxFlat = s.slip_chip.get_theme_stylebox("panel")
+	check("high contrast: Settings button is black with a white border and white text",pb.bg_color == Color.BLACK and pb.border_color == Color.WHITE and s.pause_button.get_theme_color("font_color") == Color.WHITE)
+	check("high contrast: the slips chip is black with a white border and white text",cb.bg_color == Color.BLACK and cb.border_color == Color.WHITE and s.slip_label.get_theme_color("font_color") == Color.WHITE)
 	check_layout(); await snap("pause-accessibility")
 	await tap(s.pause_resume); check("resume restores navigation",not s.paused_preview and s.joy.visible)
 	await frames(3); check_layout()
@@ -365,6 +369,9 @@ func run() -> void:
 				await phys(4)
 				check("evening: the line says to sleep at the bed",s.notice.text.begins_with("Next: " + s.EVENING_GOAL))
 				check("evening: an arrow points to the Bed",s.goal_guide.visible and s.goal_label.text == "Bed")
+				s.pending = "bed"; s.update_card(); await frames(2)
+				check("evening: the bed card says sleep, not clock out (%s)" % s.card_title.text,s.card_title.text == "Bed • sleep")
+				s.close_prompt(); await frames(2)
 				var here: Vector3 = s.player.position
 				await tap(s.goal_tap)
 				var en := 0

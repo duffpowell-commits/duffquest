@@ -432,6 +432,22 @@ func apply_accessibility() -> void:
 		b.bg_color = Color.BLACK if high_contrast else Color("#211c19",.98)
 		b.border_color = Color.WHITE if high_contrast else Color("#b08a4f")
 		p.add_theme_stylebox_override("panel",b)
+	# The Settings button and the slips chip follow contrast too (they stayed dim gold-on-brown in high contrast).
+	for st in ["normal","hover","pressed","focus"]:
+		var bs = pause_button.get_theme_stylebox(st)
+		if bs is StyleBoxFlat:
+			var nb: StyleBoxFlat = bs.duplicate(); nb.bg_color = Color.BLACK if high_contrast else bs.bg_color
+			if high_contrast: nb.border_color = Color.WHITE; nb.set_border_width_all(3)
+			if high_contrast or not pause_button.has_theme_stylebox_override(st): pause_button.add_theme_stylebox_override(st,nb)
+			else: pause_button.remove_theme_stylebox_override(st)
+	if high_contrast: pause_button.add_theme_color_override("font_color",Color.WHITE)
+	else: pause_button.remove_theme_color_override("font_color")
+	if slip_chip:
+		var cs: StyleBoxFlat = slip_chip.get_theme_stylebox("panel").duplicate()
+		cs.bg_color = Color.BLACK if high_contrast else Color("#211c19",.98); cs.border_color = Color.WHITE if high_contrast else Color("#b08a4f"); cs.set_border_width_all(3 if high_contrast else 2)
+		slip_chip.add_theme_stylebox_override("panel",cs)
+		slip_label.add_theme_color_override("font_color",Color.WHITE if high_contrast else UI.CREAM)
+		slip_label.add_theme_font_size_override("font_size",22 + (4 if large_text else 0))
 	if sink: sink.set_accessibility(large_text,high_contrast)
 	if grill: grill.set_accessibility(large_text,high_contrast)
 	if fryer: fryer.set_accessibility(large_text,high_contrast)
@@ -502,6 +518,7 @@ func confirm_action() -> void:
 	refresh()
 func update_card() -> void:
 	super.update_card()
+	if pending == "bed": card_title.text = "Bed • sleep" # at home in the evening it isn't a clock-out
 	if pending == "wash" and loop.reason("wash").is_empty():
 		var done: int = loop.wash_racked
 		card_body.text = "45 min   |   $0\nScrub, rinse and rack %d plates.\n%s" % [Sink.PLATES,"%d racked. Pick up where you left off." % done if done else "Drag, or tap the big button."]

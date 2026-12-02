@@ -562,3 +562,12 @@ The close card's grade now comes from how the six kitchen stations actually went
 | Mixed: 2 burns, 3 salad slips, 2 dish-pit slips | 75.8% | B |
 
 - **Checks:** `test_full_day` asserts every row through the real result path, with pay $72 in each. It also checks that 4 mistakes at one station cost the same as 4 spread, and that a burn costs more than a slip.
+
+**Post-phone-check batch** (local branch `post-phone-check-hc`; lands after Duff's phone check, together with lane B's pass high-contrast art):
+- **Settings button and slips chip:** in high contrast both are black with a 3 px white border and white text. Blitzo found them dim at the pass. The chip text also grows with large text.
+- **Evening bed card:** titled "Bed • sleep", not "Bed • clock out again".
+- **Roughest station:** now the one whose mistakes cost the most (`station_cost`). The 0.30 `station_score` floor used to tie 16 slips with 30 and named the first. This was the fresh-eyes nit on e1f96ac.
+- **Checks** (`test_day_scene` and `test_full_day`):
+  - "high contrast: Settings button / slips chip is black with a white border and white text"
+  - "evening: the bed card says sleep"
+  - "the roughest station is the one that cost the most"

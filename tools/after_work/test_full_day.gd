@@ -215,6 +215,10 @@ func run():
 		gd.choose("close")
 		check("grade curve: %s = %s (%.1f%%, got %s), pay $72" % [t[0],t[2],gd.grade_summary().avg*100.0,gd.state.grade],gd.state.grade == t[2] and gd.state.shift_pay == 72)
 	check("a burn costs more than a slip",D.BURN_COST > D.MINOR_COST.salad and D.station_cost("grill",1,1) > D.station_cost("grill",1,0))
+	var tie = D.new()
+	for id in ["ready","travel","prep","wash","grill","fryer"]: tie.choose(id) if id in ["ready","travel"] else (tie.record_station_result(id,0,0) if true else null); tie.choose(id) if not id in ["ready","travel"] else null
+	tie.record_station_result("salad",16,0); tie.choose("salad"); tie.record_station_result("pass",30,0); tie.choose("pass")
+	check("the roughest station is the one that cost the most, even past the floor (%s)" % tie.grade_summary().worst,tie.grade_summary().worst == "pass" and tie.grade_summary().note.contains("Pass"))
 	check("where the mistakes land doesn't matter: 4 at one station = 4 spread",is_equal_approx(D.station_cost("salad",4,0),D.station_cost("salad",2,0)+D.station_cost("pass",2,0)))
 	check("prep has no way to slip",is_equal_approx(D.station_score("prep",9,0),1.0))
 	var gd = D.new()

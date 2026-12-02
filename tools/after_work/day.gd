@@ -81,13 +81,14 @@ func breakdown() -> String:
 	if parts.is_empty(): return "Clean shift."
 	return ", ".join(parts) + (", others clean." if clean > 0 else ".")
 func grade_summary() -> Dictionary:
-	var cost := 0.0; var worst := ""; var worst_score := 1.0
+	var cost := 0.0; var worst := ""; var worst_cost := 0.0
 	for id in GRADED:
 		var r: Dictionary = station_results.get(id, {})
 		if r.is_empty(): cost += (1.0 - FIXTURE_SCORE) * DAY_SCALE / GRADED.size(); continue
-		cost += station_cost(id, int(r.misses), int(r.burns))
-		var sc := station_score(id, int(r.misses), int(r.burns))
-		if sc < worst_score: worst = id; worst_score = sc
+		# The roughest station is the one that cost the most (station_score's floor tied 16 slips with 30).
+		var c := station_cost(id, int(r.misses), int(r.burns))
+		cost += c
+		if c > worst_cost: worst = id; worst_cost = c
 	var avg := clampf(1.0 - cost / DAY_SCALE, 0.0, 1.0)
 	var note := "Clean shift." if worst == "" else "Roughest: %s (%s)." % [STATION_LABELS[worst], result_words(station_results[worst])]
 	return {"grade": Shift.grade_for(avg), "avg": avg, "worst": worst, "note": note}
