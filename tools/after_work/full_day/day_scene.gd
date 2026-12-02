@@ -722,6 +722,8 @@ func refresh() -> void:
 			quip_until_ms = Time.get_ticks_msec() + QUIP_MS if quip_phase != "" else 0
 			quip_phase = loop.state.phase
 		var said: String = status if status != "" and status != "Saved" else loop.state.last
-		if Time.get_ticks_msec() > quip_until_ms: said = WALK_HINT
+		if Time.get_ticks_msec() > quip_until_ms:
+			# Already at the spot: the Use button is the next step, not the arrow (which is hidden there anyway).
+			said = "You're here: tap %s." % prompt.text if nearest_spot() == loop.state.phase and prompt.visible else WALK_HINT
 		notice.text = "Next: %s\n%s" % [GOALS[loop.state.phase],said]
 	if portrait: top.text = "%s   $%d\nEnergy %d   Rapport %d" % [when,loop.state.cash,loop.state.energy,loop.state.relationship]

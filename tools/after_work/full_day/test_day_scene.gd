@@ -273,6 +273,8 @@ func check_goal_guide(phase: String, spot_name: String, goal_words: String) -> v
 	await phys(3)
 	check("tapping the %s arrow walks there (%d frames)" % [spot_name,n],s.nearest_spot() == phase and s.prompt.visible and s.prompt.text == "Use %s" % spot_name)
 	check("arriving stops the walk and the Use prompt takes over",s.auto_target == "" and s.stick == Vector2.ZERO and not g.visible)
+	s.quip_until_ms = 0; s.refresh()
+	check("at the spot the line says to tap Use, not to walk (%s)" % s.notice.text.get_slice("\n",1),s.notice.text.ends_with("You're here: tap Use %s." % spot_name))
 ## Station mistakes belong to one day: a dirty day must not carry into Replay, and a cold reload mid-station keeps them.
 func check_station_marks() -> void:
 	s.grill.misses = 3; s.grill.burns = 1; s.sink.misses = 2 # left over from a dirty day before the replay
@@ -358,7 +360,7 @@ func run() -> void:
 			if replay_index == 1 and id in ["prep","close","eat"]:
 				await tap(s.save_button); var saved: Dictionary = s.loop.state.duplicate(true); var pos: Vector3 = s.player.position
 				s.queue_free(); await frames(2); await new_scene(); check("resume at "+id,s.loop.state == saved and s.player.position.distance_to(pos)<.12)
-				check("after a reload the message line says how to get there, not an old station's quip",s.notice.text.ends_with(s.WALK_HINT) or s.loop.state.phase in ["evening","morning"])
+				check("after a reload the message line says how to get there, not an old station's quip (%s)" % s.notice.text.get_slice("\n",1),s.notice.text.ends_with(s.WALK_HINT) or s.notice.text.get_slice("\n",1).begins_with("You're here: tap Use") or s.loop.state.phase in ["evening","morning"])
 			if id == "prep" and replay_index == 0:
 				var t := Time.get_ticks_usec(); await frames(60); print("KITCHEN_PERF mean_ms=",(Time.get_ticks_usec()-t)/60000.0," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		check("next morning correct",s.loop.state.finished and s.loop.state.cash == 2 and s.loop.state.energy == 97 and s.loop.state.day == 8)
