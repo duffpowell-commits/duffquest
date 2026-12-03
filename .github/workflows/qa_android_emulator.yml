@@ -72,7 +72,7 @@ jobs:
           grep -iE "abi|version" "$S/system-images/android-$API/google_apis/x86_64/build.prop" "$S/system-images/android-$API/google_apis/x86_64/source.properties" 2>/dev/null | head -20 || true
           echo "ANDROID_SDK_ROOT=$S" >> "$GITHUB_ENV"; echo "ANDROID_HOME=$S" >> "$GITHUB_ENV"
           echo "$S/emulator" >> "$GITHUB_PATH"; echo "$S/platform-tools" >> "$GITHUB_PATH"
-          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr python3-pil >/dev/null
       - name: Accel check + AVD
         run: |
           emulator -version | head -1 | tee out/emulator_version.txt
@@ -103,12 +103,20 @@ jobs:
           sed -i 's/^ *//' "$A/wrr.avd/config.ini"
       - name: Boot
         run: |
-          t0=$(date +%s)
-          nohup emulator -avd wrr -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -camera-back none -camera-front none > out/emulator.log 2>&1 &
-          adb wait-for-device
-          for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
-          [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
-          echo "boot_seconds=$(( $(date +%s) - t0 ))" | tee out/boot.txt
+          : > "$HOME/.emulator_console_auth_token"   # empty token: lets `adb emu screenrecord screenshot` use the console
+          booted() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+          # P3: ANGLE-on-SwiftShader first (higher GL limits); same-run fallback to swiftshader_indirect if it won't boot.
+          for gpu in swangle_indirect swiftshader_indirect; do
+            t0=$(date +%s)
+            nohup emulator -avd wrr -no-window -no-audio -no-boot-anim -no-snapshot -gpu $gpu -accel on -camera-back none -camera-front none > out/emulator_$gpu.log 2>&1 &
+            timeout 300 adb wait-for-device || true
+            for i in $(seq 1 72); do booted && break; sleep 5; done
+            if booted; then echo "gpu_mode=$gpu" | tee out/boot.txt; break; fi
+            echo "gpu $gpu did not boot; killing"; adb emu kill || true; pkill -f qemu-system || true; sleep 10; adb kill-server || true
+          done
+          booted
+          echo "boot_seconds=$(( $(date +%s) - t0 ))" | tee -a out/boot.txt
+          adb shell getprop | grep -iE "opengles|egl|gpu|hwui" | tee -a out/boot.txt || true
           adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
           adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
           adb shell svc power stayon true; adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard || true
@@ -127,7 +135,9 @@ jobs:
       - name: Drive the day (touch, contrast, save, force-stop, relaunch)
         run: |
           cat > "$RUNNER_TEMP/drive.py" <<'PY'
-          import json, os, subprocess, sys, time, csv, re
+          import json, os, subprocess, sys, time, csv, re, tempfile, glob, shutil
+          from PIL import Image
+          frames = {}
           PKG = os.environ["PKG"]; OUT = "out"; LOG = open(f"{OUT}/drive_log.txt", "a")
           def log(*a):
               s = " ".join(str(x) for x in a); print(s, flush=True); LOG.write(s + "\n"); LOG.flush()
@@ -138,7 +148,15 @@ jobs:
           n = [0]
           def shot(tag):
               n[0] += 1; p = f"{OUT}/shot_{n[0]:02d}_{tag}"
-              open(p + ".png", "wb").write(adb("exec-out", "screencap", "-p"))
+              # P3: host-side frame from the emulator console (sees the GPU surface); guest screencap kept as a second copy.
+              d = tempfile.mkdtemp(); subprocess.run(["adb", "emu", "screenrecord", "screenshot", d], capture_output=True); time.sleep(1)
+              got = sorted(glob.glob(d + "/*.png"))
+              open(p + "_guest.png", "wb").write(adb("exec-out", "screencap", "-p"))
+              if got: shutil.copy(got[-1], p + ".png"); src = "host"
+              else: shutil.copy(p + "_guest.png", p + ".png"); src = "guest"
+              try: ext = Image.open(p + ".png").convert("L").getextrema()
+              except Exception as e: ext = str(e)
+              log(f"[{tag}] frame src={src} luma_extrema={ext}"); frames[tag] = p + ".png"
               subprocess.run(["tesseract", p + ".png", p, "tsv"], capture_output=True)
               words = []
               with open(p + ".tsv") as f:
@@ -185,12 +203,26 @@ jobs:
           adb("shell", "input", "swipe", str(x), str(y), str(x + int(60 * sc)), str(y), "2000"); time.sleep(1); shot("after-walk")
           w = open_settings("B"); b = save(); log("save B:", json.dumps(b)[:600] if b else None)
           c0 = "high" if find(w, "high") else "standard" if find(w, "standard") else "?"
-          cp = find(w, "Contrast")
-          if cp:
-              tap(*cp, "Contrast"); time.sleep(1.5); w2 = shot("contrast-toggled")
-              c1 = "high" if find(w2, "high") else "standard" if find(w2, "standard") else "?"
-          else: c1 = "not-found"
-          res["contrast"] = {"before_ocr": c0, "after_ocr": c1, "toggled": c0 != c1 and "?" not in (c0, c1)}
+          cp = find(w, "Contrast"); before = frames.get("B-settings-open")
+          # layout_hud(): pause sheet is centred; Contrast is its last 70-unit button, ~102 units below centre.
+          tap(*(cp or hud(hw / 2, hh / 2 + 102)), "Contrast (ocr)" if cp else "Contrast (layout math)")
+          time.sleep(1.5); w2 = shot("contrast-toggled"); after = frames.get("contrast-toggled")
+          c1 = "high" if find(w2, "high") else "standard" if find(w2, "standard") else "?"
+          def sheet_counts(f):
+              # Pause-sheet box only. Standard: gold #b08a4f border/title; high contrast: white border/text, black fill.
+              im = Image.open(f).convert("RGB"); x0, y0 = hud(hw / 2 - 240, hh / 2 - 180); x1, y1 = hud(hw / 2 + 240, hh / 2 + 180)
+              px = list(im.crop((x0, y0, x1, y1)).getdata())
+              gold = sum(1 for r, g, b in px if abs(r - 176) < 40 and abs(g - 138) < 40 and abs(b - 79) < 40 and r > b + 50)
+              white = sum(1 for r, g, b in px if r > 225 and g > 225 and b > 225)
+              return {"gold": gold, "white": white, "n": len(px)}
+          pd = None
+          if before and after:
+              pd = {"before": sheet_counts(before), "after": sheet_counts(after)}
+              bg, ag, bw, aw = pd["before"]["gold"], pd["after"]["gold"], pd["before"]["white"], pd["after"]["white"]
+              pd["flipped_to_high"] = bg > 500 and ag < bg * 0.25 and aw > bw
+          ocr_ok = c0 != c1 and "?" not in (c0, c1)
+          res["contrast"] = {"before_ocr": c0, "after_ocr": c1, "pixel_diff": pd, "note": "pixel diff = toggle-state proof only, not visual quality",
+                             "toggled": bool(ocr_ok or (pd and pd["flipped_to_high"]))}
           adb("shell", "am", "force-stop", PKG); time.sleep(2); res["stopped"] = not running()
           res["launch2"] = launch("launch2"); shot("launch2")
           w = open_settings("C"); c = save(); log("save C:", json.dumps(c)[:600] if c else None)
