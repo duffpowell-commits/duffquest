@@ -46,6 +46,11 @@ var contrast_button: Button
 var large_button: Button
 var large_text := false
 var high_contrast := false
+## Text size and Contrast survive a reload, an app restart and a ?station= review link (owner/Blitzo, Dec 2: they
+## used to reset). Kept in their own small file, never in the day save, so saves and their checks are untouched.
+## Only the real preview persists them; tests stay in memory unless they set a path.
+const SETTINGS_SAVE := "user://full_day_preview_settings.cfg"
+var settings_path := ""
 var portrait := false
 var camera_player := Vector3.INF
 ## Dish-pit minigame replaces only the instant wash confirmation.
@@ -88,6 +93,8 @@ var station_hold_left := 0.0 # counts down only while unpaused, so a pause never
 func _ready() -> void:
 	loop = Day.new()
 	if storage_path == Evening.SAVE: storage_path = Day.DAY_SAVE
+	if settings_path == "" and storage_path == Day.DAY_SAVE: settings_path = SETTINGS_SAVE
+	load_settings()
 	# Slow phones and software-rendered browsers draw 2-5 frames a second. Godot runs at most 8 physics steps per
 	# frame by default, so below ~7.5 fps walking (and the clock) slowed down. Let physics catch up to real time
 	# down to 2 fps; a physics step here is cheap next to drawing a frame.
@@ -289,8 +296,8 @@ func build_hud() -> void:
 	v.add_theme_constant_override("separation",10)
 	v.add_child(label("SHIFT ON HOLD • SETTINGS",26,UI.GOLD))
 	pause_resume = button("Resume",toggle_pause); pause_resume.custom_minimum_size.y = 70; v.add_child(pause_resume)
-	large_button = button("Text: standard",func(): large_text = not large_text; apply_accessibility()); large_button.custom_minimum_size.y = 70; v.add_child(large_button)
-	contrast_button = button("Contrast: standard",func(): high_contrast = not high_contrast; apply_accessibility()); contrast_button.custom_minimum_size.y = 70; v.add_child(contrast_button)
+	large_button = button("Text: standard",func(): large_text = not large_text; apply_accessibility(); save_settings()); large_button.custom_minimum_size.y = 70; v.add_child(large_button)
+	contrast_button = button("Contrast: standard",func(): high_contrast = not high_contrast; apply_accessibility(); save_settings()); contrast_button.custom_minimum_size.y = 70; v.add_child(contrast_button)
 	pause_sheet.hide(); replay.text = "Replay day"
 	replay.custom_minimum_size.y = 72
 	# Keep the replay action on-screen even when the large-text journal wraps.
@@ -419,6 +426,18 @@ func update_goal_guide(delta: float) -> void:
 	# Keep the whole tap target on screen: pinned to the left edge, the name used to push it a few pixels off.
 	goal_tap.position = goal_tap.position.clamp(Vector2.ZERO,(sz-goal_tap.size).max(Vector2.ZERO))
 	goal_guide.show()
+func load_settings() -> void:
+	if settings_path == "": return
+	var cfg := ConfigFile.new()
+	if cfg.load(settings_path) != OK: return
+	var lt = cfg.get_value("accessibility","large_text",false); var hc = cfg.get_value("accessibility","high_contrast",false)
+	large_text = lt if lt is bool else false
+	high_contrast = hc if hc is bool else false
+func save_settings() -> void:
+	if settings_path == "": return
+	var cfg := ConfigFile.new()
+	cfg.set_value("accessibility","large_text",large_text); cfg.set_value("accessibility","high_contrast",high_contrast)
+	cfg.save(settings_path)
 func apply_accessibility() -> void:
 	if not pause_sheet: return
 	large_button.text = "Text: large" if large_text else "Text: standard"
