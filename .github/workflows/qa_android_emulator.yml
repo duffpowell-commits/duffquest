@@ -29,8 +29,9 @@ env:
   EMU_SHA1: 5f7314368fc6c05c937f6991bb4106214dc389e7
   PT_ZIP: platform-tools_r37.0.3-linux.zip
   PT_SHA1: e1579b288a7ae4e9bc28dedec6a154d78b3c04ed
-  IMG_ZIP: x86_64-30_r16.zip # system-images;android-30;google_apis;x86_64 rev 16
-  IMG_SHA1: 6ae21030eaadc041078444d3798e4b399f3e787d
+  API: "34" # P2: run 1 on API 30 r16 hit an ndk_translation SIGILL (0x5ea1b842); one shot on the newer translator
+  IMG_ZIP: x86_64-34_r14.zip # system-images;android-34;google_apis;x86_64 rev 14
+  IMG_SHA1: e0f6c9a0691aa27bd597d0deb1bcfdc943ac8ca7
   LABEL: "translated emulator proof, not physical phone evidence"
 
 jobs:
@@ -59,16 +60,16 @@ jobs:
           unzip -q apk/art.zip -d apk/x
           cp apk/x/wrr-full-day-preview.apk app.apk
           echo "$APK_SHA256  app.apk" | sha256sum -c - | tee out/apk_sha256.txt
-      - name: Install pinned SDK pieces (emulator, platform-tools, API 30 google_apis x86_64)
+      - name: Install pinned SDK pieces (emulator, platform-tools, API 34 google_apis x86_64)
         run: |
-          S="$RUNNER_TEMP/sdk"; mkdir -p "$S/system-images/android-30/google_apis" "$S/platforms"
+          S="$RUNNER_TEMP/sdk"; mkdir -p "$S/system-images/android-$API/google_apis" "$S/platforms"
           base=https://dl.google.com/android/repository
           get() { curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/$1" "$2/$1"; echo "$3  $RUNNER_TEMP/$1" | sha1sum -c -; }
           get "$EMU_ZIP" "$base" "$EMU_SHA1"; get "$PT_ZIP" "$base" "$PT_SHA1"; get "$IMG_ZIP" "$base/sys-img/google_apis" "$IMG_SHA1"
           unzip -q "$RUNNER_TEMP/$EMU_ZIP" -d "$S"; unzip -q "$RUNNER_TEMP/$PT_ZIP" -d "$S"
-          unzip -q "$RUNNER_TEMP/$IMG_ZIP" -d "$S/system-images/android-30/google_apis"
-          ls "$S/system-images/android-30/google_apis/x86_64" | head -30
-          grep -iE "abi|version" "$S/system-images/android-30/google_apis/x86_64/build.prop" "$S/system-images/android-30/google_apis/x86_64/source.properties" 2>/dev/null | head -20 || true
+          unzip -q "$RUNNER_TEMP/$IMG_ZIP" -d "$S/system-images/android-$API/google_apis"
+          ls "$S/system-images/android-$API/google_apis/x86_64" | head -30
+          grep -iE "abi|version" "$S/system-images/android-$API/google_apis/x86_64/build.prop" "$S/system-images/android-$API/google_apis/x86_64/source.properties" 2>/dev/null | head -20 || true
           echo "ANDROID_SDK_ROOT=$S" >> "$GITHUB_ENV"; echo "ANDROID_HOME=$S" >> "$GITHUB_ENV"
           echo "$S/emulator" >> "$GITHUB_PATH"; echo "$S/platform-tools" >> "$GITHUB_PATH"
           sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr >/dev/null
@@ -79,7 +80,7 @@ jobs:
           emulator -accel-check 2>&1 | tee out/accel_check.txt
           grep -q "KVM (version" out/accel_check.txt
           A="$HOME/.android/avd"; mkdir -p "$A/wrr.avd"
-          printf 'avd.ini.encoding=UTF-8\npath=%s/wrr.avd\ntarget=android-30\n' "$A" > "$A/wrr.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/wrr.avd\ntarget=android-%s\n' "$A" "$API" > "$A/wrr.ini"
           cat > "$A/wrr.avd/config.ini" <<CFG
           AvdId=wrr
           abi.type=x86_64
@@ -87,7 +88,7 @@ jobs:
           hw.cpu.ncore=4
           hw.ramSize=4096
           vm.heapSize=512
-          image.sysdir.1=system-images/android-30/google_apis/x86_64/
+          image.sysdir.1=system-images/android-${API}/google_apis/x86_64/
           tag.id=google_apis
           tag.display=Google APIs
           hw.lcd.width=1080
