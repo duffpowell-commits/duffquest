@@ -255,7 +255,7 @@ jobs:
             done
           fi
           # Fryer minigame: grill untouched and dish pit only added to (cancel guard), touch geometry identical vs the grill-polish candidate, plus fryer footage and perf.
-          if [[ "$GITHUB_REF" == refs/heads/ccr-c3daa19f-39sgdn || "${GITHUB_HEAD_REF:-}" == ccr-c3daa19f-39sgdn || "$GITHUB_REF" == refs/heads/art/wrr-kitchen-visual-pass || "${GITHUB_HEAD_REF:-}" == art/wrr-kitchen-visual-pass ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/ccr-c3daa19f-39sgdn || "${GITHUB_HEAD_REF:-}" == ccr-c3daa19f-39sgdn || "$GITHUB_REF" == refs/heads/art/wrr-kitchen-visual-pass || "${GITHUB_HEAD_REF:-}" == art/wrr-kitchen-visual-pass || "$GITHUB_REF" == refs/heads/integration/wrr-consolidation || "${GITHUB_HEAD_REF:-}" == integration/wrr-consolidation ]]; then
             grill_sha=dfcc670498fad35e8ad054babca4abef369b698c
             git fetch --no-tags --depth=1 origin "$grill_sha"
             # grill_station.gd byte-identical; dish_sink.gd only gains the cancelled-touch guard (geometry dump below must match).
@@ -659,7 +659,7 @@ jobs:
 
   full-day-fryer-apk:
     # Owner-approved artifact-only packaging; never deploy or use production signing.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/ccr-c3daa19f-39sgdn' || github.ref == 'refs/heads/art/wrr-kitchen-visual-pass')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/ccr-c3daa19f-39sgdn' || github.ref == 'refs/heads/art/wrr-kitchen-visual-pass' || github.ref == 'refs/heads/integration/wrr-consolidation')
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -704,12 +704,21 @@ jobs:
           bash tools/after_work/prepare_full_day.sh "$preview"
           old=com.duffpowell.duffquest.fulldaypreview
           new=com.duffpowell.duffquest.fulldaypreview.fryertest
+          note='Its package id still ends in .fryertest so an earlier test install is replaced, not duplicated.'
+          label='WRR Full Day Preview'
+          # The consolidation build installs beside the owner's e1f96ac (.fryertest) app instead of over it: that app's
+          # one-time key was never kept, so nothing can upgrade it, and its install and saves must stay (Dec 2).
+          if [ "$GITHUB_REF" = refs/heads/integration/wrr-consolidation ]; then
+            new=com.duffpowell.duffquest.fulldaypreview.consoltest
+            note='Its package id ends in .consoltest, so it installs next to the .fryertest app; that app and its saves are untouched.'
+            label='WRR Full Day Consolidated'
+          fi
           grep -Fx "package/unique_name=\"$old\"" "$preview/export_presets.cfg"
           sed -i "s/^package\/unique_name=\"$old\"$/package\/unique_name=\"$new\"/;s/WRR Full Day Preview/WRR Full Day Fryer Test/g" "$preview/export_presets.cfg" "$preview/project.godot"
           grep -Fx "package/unique_name=\"$new\"" "$preview/export_presets.cfg"
           # The launcher label says what it is; the package id (and so the install and its saves) is unchanged.
-          sed -i 's/^package\/name="WRR Full Day Fryer Test"$/package\/name="WRR Full Day Preview"/' "$preview/export_presets.cfg"
-          grep -Fx 'package/name="WRR Full Day Preview"' "$preview/export_presets.cfg"
+          sed -i "s/^package\/name=\"WRR Full Day Fryer Test\"$/package\/name=\"$label\"/" "$preview/export_presets.cfg"
+          grep -Fx "package/name=\"$label\"" "$preview/export_presets.cfg"
           grep -Fx 'package/signed=false' "$preview/export_presets.cfg"
           mkdir -p "$PWD/preview-fryer-test"
           godot --headless --path "$preview" --import 2>&1 | tee preview-fryer-test/import.log
@@ -728,10 +737,10 @@ jobs:
           "${SDK}aapt" dump badging preview-fryer-test/wrr-full-day-preview.apk > preview-fryer-test/badging.txt
           grep -F "package: name='$new'" preview-fryer-test/badging.txt
           grep -q '^application-debuggable' preview-fryer-test/badging.txt
-          grep -F "application-label:'WRR Full Day Preview'" preview-fryer-test/badging.txt
+          grep -F "application-label:'$label'" preview-fryer-test/badging.txt
           unzip -tq preview-fryer-test/wrr-full-day-preview.apk
           printf '%s\n' "$(git rev-parse HEAD)" > preview-fryer-test/source-commit.txt
-          printf '%s\n' 'WRR full-day preview: the whole day (apartment, all six kitchen stations, clock-out, evening, next morning). Its package id still ends in .fryertest so an earlier test install is replaced, not duplicated. One-time isolated test install. Original app/save untouched. Not upgrade-compatible; no retained test signing key.' > preview-fryer-test/INSTALL.txt
+          printf '%s\n' 'WRR full-day preview: the whole day (apartment, all six kitchen stations, clock-out, evening, next morning). '"$note"' One-time isolated test install. Original app/save untouched. Not upgrade-compatible; no retained test signing key.' > preview-fryer-test/INSTALL.txt
           (cd preview-fryer-test && sha256sum wrr-full-day-preview.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -743,7 +752,7 @@ jobs:
   full-day-fryer-web:
     # Artifact-only browser ZIP of the isolated full-day preview, for play reviews (Duff's OK, Dec 1).
     # Same staged source as the fryer test APK. No Pages, itch, release, production export or signing.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/ccr-c3daa19f-39sgdn' || github.ref == 'refs/heads/art/wrr-kitchen-visual-pass')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/ccr-c3daa19f-39sgdn' || github.ref == 'refs/heads/art/wrr-kitchen-visual-pass' || github.ref == 'refs/heads/integration/wrr-consolidation')
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -798,7 +807,7 @@ jobs:
           retention-days: 7
 
   export:
-    if: github.ref != 'refs/heads/preview/full-day-s26-polish' && github.head_ref != 'preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.head_ref != 'preview/full-day-walk-apron' && github.ref != 'refs/heads/ccr-47c2c211-847imp' && github.head_ref != 'ccr-47c2c211-847imp' && github.ref != 'refs/heads/preview/full-day-dish-pit-polish' && github.head_ref != 'preview/full-day-dish-pit-polish' && github.ref != 'refs/heads/ccr-27ed726e-asiij3' && github.head_ref != 'ccr-27ed726e-asiij3' && github.ref != 'refs/heads/ccr-c3daa19f-39sgdn' && github.head_ref != 'ccr-c3daa19f-39sgdn' && github.ref != 'refs/heads/art/wrr-kitchen-visual-pass' && github.head_ref != 'art/wrr-kitchen-visual-pass'
+    if: github.ref != 'refs/heads/preview/full-day-s26-polish' && github.head_ref != 'preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.head_ref != 'preview/full-day-walk-apron' && github.ref != 'refs/heads/ccr-47c2c211-847imp' && github.head_ref != 'ccr-47c2c211-847imp' && github.ref != 'refs/heads/preview/full-day-dish-pit-polish' && github.head_ref != 'preview/full-day-dish-pit-polish' && github.ref != 'refs/heads/ccr-27ed726e-asiij3' && github.head_ref != 'ccr-27ed726e-asiij3' && github.ref != 'refs/heads/ccr-c3daa19f-39sgdn' && github.head_ref != 'ccr-c3daa19f-39sgdn' && github.ref != 'refs/heads/art/wrr-kitchen-visual-pass' && github.head_ref != 'art/wrr-kitchen-visual-pass' && github.ref != 'refs/heads/integration/wrr-consolidation' && github.head_ref != 'integration/wrr-consolidation'
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -1038,7 +1047,7 @@ jobs:
           gh release edit dev --notes "Rebuilt on every push to main. Last: ${GITHUB_SHA::7}"
       - name: Publish a branch preview of the web build (pushes off main)
         # So a session can boot-test a branch on throttled 4G (artifact storage is not reachable from sessions).
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/candidate/full-day-loop-recovered' && github.ref != 'refs/heads/fix/wrr-release-plumbing' && github.ref != 'refs/heads/preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.ref != 'refs/heads/art/wrr-kitchen-visual-pass'
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/candidate/full-day-loop-recovered' && github.ref != 'refs/heads/fix/wrr-release-plumbing' && github.ref != 'refs/heads/preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.ref != 'refs/heads/art/wrr-kitchen-visual-pass' && github.ref != 'refs/heads/integration/wrr-consolidation'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1050,7 +1059,7 @@ jobs:
         # Same game exported on the 3D web engine (release web-template-3d-preview), each file a separate asset of
         # release web3d-preview so a static host can pull them by URL (a phone test link; 3D stays a setting, the
         # URL hash #3d turns it on). Never runs on main.
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/candidate/full-day-loop-recovered' && github.ref != 'refs/heads/fix/wrr-release-plumbing' && github.ref != 'refs/heads/preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.ref != 'refs/heads/art/wrr-kitchen-visual-pass' && hashFiles('scripts/view3d/view3d.gd') != ''
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/candidate/full-day-loop-recovered' && github.ref != 'refs/heads/fix/wrr-release-plumbing' && github.ref != 'refs/heads/preview/full-day-s26-polish' && github.ref != 'refs/heads/preview/full-day-walk-apron' && github.ref != 'refs/heads/art/wrr-kitchen-visual-pass' && github.ref != 'refs/heads/integration/wrr-consolidation' && hashFiles('scripts/view3d/view3d.gd') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
