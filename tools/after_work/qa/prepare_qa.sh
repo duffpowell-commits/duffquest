@@ -7,3 +7,6 @@ if [ "$#" -ne 1 ] || [[ "$1" != /* ]] || [ -e "$1" ]; then echo 'usage: prepare_
 bash tools/after_work/prepare_full_day.sh "$1"
 mkdir -p "$1/tools/after_work/qa"
 cp -a tools/after_work/qa/. "$1/tools/after_work/qa/"
+# Exact build SHA for local bug reports (QA stage only; never committed).
+sha=$(git rev-parse HEAD); dirty=false; [ -n "$(git status --porcelain)" ] && dirty=true
+printf '{"sha":"%s","dirty":%s}\n' "$sha" "$dirty" > "$1/tools/after_work/qa/build_info.json"

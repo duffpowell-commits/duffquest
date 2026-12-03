@@ -56,3 +56,26 @@ Process wall: normal 70.2-70.3 s, fixture 1.53-1.80 s. Normal play matches the f
 grade and obligations but NOT its exact hash: walking in the evening spends clock minutes (28 left vs the
 fixture's 30, plus two 1-minute history entries). The fixture is the zero-walk evening. The bot walks perfect grid paths and
 taps the forgiving buttons, so a person playing there takes longer than 24 s; no device numbers yet.
+
+## Step 3: bug report, replay, before/after screenshots
+- **Report bug** (`qa_overlay.gd` "QA" tab -> "Report bug", one tap): `bug_report.gd` writes
+  `user://qa/reports/report_<n>/{screenshot.png, report.json}`: exact build SHA (stamped into the stage by
+  `prepare_qa.sh` as `build_info.json`, never committed), scenario id + fixture hash, canonical state + hash, viewport,
+  contrast/text settings, and the last 256 touch/drag inputs (`input_log.gd`, physics-frame stamped; stops when the app
+  goes to the background). No upload, no network/process/eval/device-id calls (the test scans the runtime files),
+  no real saves, no paths. Newest 10 bundles kept. Refused unless the scene runs on the QA Day.
+- **Replay** (`replay.gd`, `fixtures/replays/grill_mid_finish.json`, made by `record_replay.gd`): rows are only
+  `touch`/`drag` with frame, index, position (+ pressed); fed through `Input.parse_input_event` like a finger. Strict
+  schema (unknown fields, other event types, out-of-order frames, off-screen points, >2000 rows refused). Touch
+  points are viewport pixels, so a replay refuses to play on another viewport size.
+- **Screenshots** (`capture_shots.gd`, `compare_shots.py`, `shots_before_after.sh`): grill_mid, bedtime, next_morning x
+  normal/high contrast x 390x844/844x390. Before = staged base ref, after = this checkout; per-pixel compare (tolerance
+  8/255) writes diff images + report.json to the out folder only. Baselines are never rewritten.
+
+```sh
+xvfb-run -a godot --path <stage> --rendering-driver opengl3 --audio-driver Dummy --resolution 390x844 --fixed-fps 60 \
+  --script res://tools/after_work/qa/test_qa_tools.gd            # needs the renderer at 390x844
+bash tools/after_work/qa/shots_before_after.sh /abs/new/out [before-ref]
+```
+Dec 3 results: test_qa_tools 45 PASS / 0 FAIL; replay 3/3 -> outcome hash 1bf3907a7831 (same as the in-scene fixed
+input); before (e1f96ac) vs after: 12/12 shots identical; same build twice: 12/12 identical (noise floor 0).

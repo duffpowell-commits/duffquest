@@ -1,0 +1,62 @@
+{
+  "replay_version": 1,
+  "fixture": "grill_mid",
+  "fixture_hash": "a593f44638736cdf7a5f94480b3f37d253ba3c9deebaf83865a909aeb8e9c581",
+  "viewport": [
+    540,
+    1168
+  ],
+  "frames": 669,
+  "expect_hash": "1bf3907a7831e178592f64f0d42cbbd6037c4d4bee5ce9e141714294a8df31d3",
+  "note": "Accessible grill taps until the ticket is done. partial QA, not full-day play.",
+  "inputs": [
+    {
+      "f": 0,
+      "i": 0,
+      "p": true,
+      "t": "touch",
+      "x": 270.0,
+      "y": 1112.0
+    },
+    {
+      "f": 2,
+      "i": 0,
+      "p": false,
+      "t": "touch",
+      "x": 270.0,
+      "y": 1112.0
+    },
+    {
+      "f": 4,
+      "i": 0,
+      "p": true,
+      "t": "touch",
+      "x": 270.0,
+      "y": 1112.0
+    },
+    {
+      "f": 6,
+      "i": 0,
+      "p": false,
+      "t": "touch",
+      "x": 270.0,
+      "y": 1112.0
+    },
+    {
+      "f": 362,
+      "i": 0,
+      "p": true,
+      "t": "touch",
+      "x": 270.0,
+      "y": 1112.0
+    },
+    {
+      "f": 364,
+      "i": 0,
+      "p": false,
+      "t": "touch",
+      "x": 270.0,
+      "y": 1112.0
+    }
+  ]
+}
