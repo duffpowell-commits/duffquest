@@ -12,6 +12,8 @@ const Scenario = preload("res://tools/after_work/qa/scenario.gd")
 const Loader = preload("res://tools/after_work/qa/scene_loader.gd")
 const Helpers = preload("res://tools/after_work/qa/play_helpers.gd")
 const FIXTURE := "res://tools/after_work/qa/fixtures/grill_mid.json"
+const BED := "res://tools/after_work/qa/fixtures/bedtime.json"
+const MORNING := "res://tools/after_work/qa/fixtures/next_morning.json"
 const REAL := [Day.DAY_SAVE, Day.TEST_DAY_SAVE, Evening.SAVE, Evening.TEST_SAVE, SaveGame.DEFAULT_PATH]
 var fails := 0
 var sentinels := {}
@@ -58,6 +60,23 @@ func run() -> void:
 		check("fixed input finishes the grill ticket after fixture load %d" % (i + 1), await fixed_input(s, h))
 		outcomes[Scenario.state_hash(s.loop)] = s.loop.station_results.get("grill", {})
 		s.queue_free(); await process_frame
+	# Bedtime -> tap Use Bed -> Confirm in the real scene == next_morning fixture; next_morning shows the journal.
+	var morn: String = Scenario.read_fixture(MORNING).fixture.state_hash
+	var slept := {}
+	for i in 3:
+		var sh = await boot(); var s = sh[0]; var h = sh[1]
+		var r := Scenario.load_path(BED); await Loader.attach(s, r.day); await h.phys(4)
+		check("bedtime %d in scene: at the bed, prompt offers it (%s)" % [i + 1, s.prompt.text], r.ok and s.nearest_spot() == "bed" and s.prompt.visible)
+		await h.tap(s.prompt)
+		if s.card.visible and not s.confirm.disabled: await h.tap(s.confirm)
+		await h.phys(3)
+		check("bedtime %d: sleeping by touch shows the morning journal" % (i + 1), s.loop.state.finished and s.journal.visible)
+		slept[Scenario.state_hash(s.loop)] = true
+		s.queue_free(); await process_frame
+	check("in-scene bedtime + sleep == next_morning fixture, 3 of 3", slept.size() == 1 and slept.has(morn))
+	var sm = await boot(); var r2 := Scenario.load_path(MORNING); await Loader.attach(sm[0], r2.day); await sm[1].phys(3)
+	check("next_morning in scene: journal up, day 8", r2.ok and sm[0].journal.visible and sm[0].loop.state.day == 8)
+	sm[0].queue_free(); await process_frame
 	check("6 runs (3 fixture loads, 3 cold reloads) -> one outcome hash %s" % str(outcomes), outcomes.size() == 1)
 	check("real saves byte-identical (scene never touched them)", intact())
 	SaveGame.erase(QaDay.QA_SAVE)

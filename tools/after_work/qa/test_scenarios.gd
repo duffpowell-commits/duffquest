@@ -7,6 +7,8 @@ const QaDay = preload("res://tools/after_work/qa/qa_day.gd")
 const Scenario = preload("res://tools/after_work/qa/scenario.gd")
 const SaveGame = preload("res://scripts/save_game.gd")
 const GRILL := "res://tools/after_work/qa/fixtures/grill_mid.json"
+const BED := "res://tools/after_work/qa/fixtures/bedtime.json"
+const MORNING := "res://tools/after_work/qa/fixtures/next_morning.json"
 ## Fixed input applied after a load: one slip on the last patty, plate it, finish the grill, then the fryer task.
 const FIXED := [["marks", "grill", 1, 0], ["result", "grill", 1, 0], ["choose", "grill"], ["result", "fryer", 0, 0], ["choose", "fryer"]]
 const REAL := [Day.DAY_SAVE, Day.TEST_DAY_SAVE, Evening.SAVE, Evening.TEST_SAVE, SaveGame.DEFAULT_PATH]
@@ -22,6 +24,7 @@ func apply(day, inputs: Array) -> bool:
 			"marks": ok = day.record_station_marks(i[1], i[2], i[3])
 			"result": ok = day.record_station_result(i[1], i[2], i[3])
 			"choose": ok = day.choose(i[1])
+			"sleep": ok = not day.state.finished and day.state.phase == "evening"; if ok: day.finish()
 		if not ok: return false
 	return true
 func plant_sentinels() -> void:
@@ -72,6 +75,23 @@ func _initialize() -> void:
 	check("7 runs (3 loads, 3 reloads, 1 normal play) -> one outcome hash", outcomes.size() == 1)
 	check("outcome: fryer done, now salad, grill graded 1 slip", n.state.phase == "salad" and n.station_results.grill == {"misses": 1, "burns": 0})
 	print("OUTCOME_HASH ", outcomes.keys()[0] if outcomes.size() == 1 else "MISMATCH")
+	# 3b. Bedtime and next morning: same load/reload checks; sleeping from the bedtime fixture lands exactly on
+	# the next-morning fixture (same hash), every time.
+	var bed_fx: Dictionary = Scenario.read_fixture(BED).fixture; var morn_fx: Dictionary = Scenario.read_fixture(MORNING).fixture
+	for pair in [[BED, bed_fx], [MORNING, morn_fx]]:
+		var hs := {}
+		for i in 3:
+			var lr := Scenario.load_path(pair[0]); if lr.ok: hs[lr.hash] = true
+			if lr.ok: lr.day.save(QaDay.QA_SAVE, Vector3(-1.97, 0, 1.7), 0.0); var rb = Scenario.reload_qa_save(); if rb: hs[Scenario.state_hash(rb)] = true
+		check("%s: 3 loads + 3 reloads -> one hash == fixture" % pair[1].id, hs.size() == 1 and hs.has(pair[1].state_hash))
+	var b = Scenario.load_path(BED).day
+	check("bedtime: evening, not slept, cash $2, energy %d, grade S, shoes paid, laundry open" % b.state.energy, b.state.phase == "evening" and not b.state.finished and b.state.cash == 2 and b.state.grade == "S" and not b.state.obligations.has("work_shoes") and b.state.obligations.has("laundry"))
+	var m = Scenario.load_path(MORNING).day
+	check("next morning: day 8, 7 AM, cash $2, energy 97, morning card", m.state.finished and m.state.phase == "morning" and m.state.day == 8 and m.state.day_clock == 420 and m.state.cash == 2 and m.state.energy == 97 and m.state.morning.size() == 4)
+	var slept := {}
+	for i in 3:
+		var bd = Scenario.load_path(BED).day; check("sleep applies from bedtime %d" % (i + 1), apply(bd, [["sleep"]])); slept[Scenario.state_hash(bd)] = true
+	check("bedtime + sleep == next_morning fixture, 3 of 3", slept.size() == 1 and slept.has(morn_fx.state_hash))
 	# 4. Invalid fixtures: refused with a message, nothing kept, no real save touched.
 	var bad := {
 		"schema_version 2": func(f): f.schema_version = 2,

@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "bedtime",
+  "seed": 4243,
+  "description": "Bedtime: clean S shift, home, shoe bill paid, ate, rested; Duff at the bed before sleeping. partial QA, not full-day play.",
+  "state_hash": "df82e0f91e0cd1eaf65fb4b60b81e8330db97a4dba5dc18a5ae80f45f5cf9c04",
+  "payload": {
+    "after_work_schema": 2,
+    "finished": false,
+    "fraction": 0.0,
+    "history": [
+      "ready",
+      "travel",
+      "prep",
+      "wash",
+      "grill",
+      "fryer",
+      "salad",
+      "pass",
+      "close",
+      "home",
+      "bill",
+      "eat",
+      "rest"
+    ],
+    "position": [
+      -1.97,
+      0,
+      1.7
+    ],
+    "results": {
+      "fryer": {
+        "burns": 0,
+        "misses": 0
+      },
+      "grill": {
+        "burns": 0,
+        "misses": 0
+      },
+      "pass": {
+        "burns": 0,
+        "misses": 0
+      },
+      "prep": {
+        "burns": 0,
+        "misses": 0
+      },
+      "salad": {
+        "burns": 0,
+        "misses": 0
+      },
+      "wash": {
+        "burns": 0,
+        "misses": 0
+      }
+    }
+  }
+}

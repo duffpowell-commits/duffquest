@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "next_morning",
+  "seed": 4244,
+  "description": "Next morning (day 8, 7 AM): the bedtime evening slept through; morning card up. partial QA, not full-day play.",
+  "state_hash": "370834a51b31c4e4916b34e2e1936e1e94dadd16b9cc454afba4e9e77161eb0c",
+  "payload": {
+    "after_work_schema": 2,
+    "finished": true,
+    "fraction": 0.0,
+    "history": [
+      "ready",
+      "travel",
+      "prep",
+      "wash",
+      "grill",
+      "fryer",
+      "salad",
+      "pass",
+      "close",
+      "home",
+      "bill",
+      "eat",
+      "rest"
+    ],
+    "position": [
+      -1.97,
+      0,
+      1.7
+    ],
+    "results": {
+      "fryer": {
+        "burns": 0,
+        "misses": 0
+      },
+      "grill": {
+        "burns": 0,
+        "misses": 0
+      },
+      "pass": {
+        "burns": 0,
+        "misses": 0
+      },
+      "prep": {
+        "burns": 0,
+        "misses": 0
+      },
+      "salad": {
+        "burns": 0,
+        "misses": 0
+      },
+      "wash": {
+        "burns": 0,
+        "misses": 0
+      }
+    }
+  }
+}
