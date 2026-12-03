@@ -79,3 +79,15 @@ bash tools/after_work/qa/shots_before_after.sh /abs/new/out [before-ref]
 ```
 Dec 3 results: test_qa_tools 45 PASS / 0 FAIL; replay 3/3 -> outcome hash 1bf3907a7831 (same as the in-scene fixed
 input); before (e1f96ac) vs after: 12/12 shots identical; same build twice: 12/12 identical (noise floor 0).
+
+## Step 4: QA build, scenario list, release proof
+- `make_qa_build.sh /abs/new/dir`: staged QA build. Main scene `qa_main.tscn`, package `com.duffpowell.duffquest.wrrqa`,
+  name "WRR QA", own user dir, custom feature `wrr_qa`, `package/signed=false`. No key is made or used here.
+- QA tab sheet: one button per entry of `scenarios_list.gd` (Mid-grill ticket, Bedtime, Next morning), "Report bug",
+  "Close". No text entry, no console; unknown ids refused. `test_picker.gd` (xvfb, 390x844 and 844x390): 11/11 each.
+- `check_release_excludes.sh /abs/new/out`: exports packs and lists them with `list_pck.py`. Dec 3: root Web 476 files
+  / Android 1278 files / WRR preview Android 1466 files: 0 QA files each (root presets exclude `tools/*`; the preview
+  stage never copies `qa/`). QA build pack: 45 QA files (lister sanity). QA project exported with the Linux RELEASE
+  template without `wrr_qa` prints `QA_REFUSED`; with it, `QA_BUILD: wrr_qa on`.
+- A signed installable QA APK can only come from CI (one-time key inside the job, thrown away). Draft job held by the
+  dispatcher; not in build.yml.

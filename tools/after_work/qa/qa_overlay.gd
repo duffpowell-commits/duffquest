@@ -1,7 +1,11 @@
 extends CanvasLayer
-## WRR-QA-001 QA overlay, QA build only: one "QA" tab on the left edge opens a sheet with "Report bug".
-## (The scenario list joins this sheet in step 4.) No text entry, no console. partial QA, not full-day play.
+## WRR-QA-001 QA overlay, QA build only: one "QA" tab on the left edge opens a sheet with the named scenario list
+## (one button each) and "Report bug". No text entry, no console. partial QA, not full-day play.
 const Report = preload("res://tools/after_work/qa/bug_report.gd")
+const Scenarios = preload("res://tools/after_work/qa/scenarios_list.gd")
+const Scenario = preload("res://tools/after_work/qa/scenario.gd")
+const Loader = preload("res://tools/after_work/qa/scene_loader.gd")
+var scenario_buttons := {}
 const InputLog = preload("res://tools/after_work/qa/input_log.gd")
 var scene: Node
 var scenario_id := ""
@@ -20,6 +24,8 @@ func _ready() -> void:
 	sheet = PanelContainer.new(); sheet.visible = false; add_child(sheet)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); sheet.add_child(v)
 	said = Label.new(); said.text = "QA build. partial QA, not full-day play."; said.autowrap_mode = TextServer.AUTOWRAP_WORD; v.add_child(said)
+	for item in Scenarios.LIST:
+		var b := _button(item.label, pick.bind(item.id)); v.add_child(b); scenario_buttons[item.id] = b
 	report_button = _button("Report bug", report); v.add_child(report_button)
 	close_button = _button("Close", func(): sheet.hide()); v.add_child(close_button)
 	get_viewport().size_changed.connect(layout); layout()
@@ -37,3 +43,14 @@ func report() -> Dictionary:
 	var r := Report.make(scene, log, scenario_id, scenario_hash)
 	sheet.show(); said.text = ("Saved %s" % r.dir.get_file()) if r.ok else r.error
 	return r
+## Load a listed scenario into the running scene: close any station, reset the QA day, load, attach.
+func pick(id: String) -> bool:
+	var path := Scenarios.path_of(id)
+	if path == "": said.text = "Unknown scenario"; return false
+	scene.reset_preview()
+	var r := Scenario.load_path(path)
+	if not r.ok: said.text = r.error; return false
+	await Loader.attach(scene, r.day)
+	scenario_id = id; scenario_hash = r.hash; log.start(); sheet.hide()
+	said.text = "Loaded %s" % id
+	return true

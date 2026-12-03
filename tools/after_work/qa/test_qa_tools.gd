@@ -16,7 +16,7 @@ const FIXTURE := "res://tools/after_work/qa/fixtures/grill_mid.json"
 const REPLAY := "res://tools/after_work/qa/fixtures/replays/grill_mid_finish.json"
 const REAL := [Day.DAY_SAVE, Day.TEST_DAY_SAVE, Evening.SAVE, Evening.TEST_SAVE, SaveGame.DEFAULT_PATH]
 ## Runtime QA sources: none may reach the network, run programs or evaluate code.
-const RUNTIME := ["qa_day.gd", "scenario.gd", "scene_loader.gd", "input_log.gd", "replay.gd", "bug_report.gd", "qa_overlay.gd"]
+const RUNTIME := ["qa_day.gd", "scenario.gd", "scene_loader.gd", "input_log.gd", "replay.gd", "bug_report.gd", "qa_overlay.gd", "scenarios_list.gd", "qa_main.gd"]
 const FORBIDDEN := ["HTTPRequest", "HTTPClient", "StreamPeer", "PacketPeer", "WebSocket", "OS.execute", "OS.create_process", "OS.shell_open", "Expression", "JavaScriptBridge", "get_unique_id", "OS.get_environment", "load(\"user://"]
 var fails := 0
 var sentinels := {}
