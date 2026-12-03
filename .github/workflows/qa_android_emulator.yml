@@ -136,9 +136,8 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/drive.py" <<'PY'
           import json, os, subprocess, sys, time, csv, re, tempfile, glob, shutil
-          from PIL import Image
-          frames = {}
-          PKG = os.environ["PKG"]; OUT = "out"; LOG = open(f"{OUT}/drive_log.txt", "a")
+          from PIL import Image, ImageOps
+          PKG = os.environ["PKG"]; OUT = "out"; LOG = open(f"{OUT}/drive_log.txt", "a"); frames = {}
           def log(*a):
               s = " ".join(str(x) for x in a); print(s, flush=True); LOG.write(s + "\n"); LOG.flush()
           def adb(*a, check=True):
@@ -147,92 +146,99 @@ jobs:
               return r.stdout
           n = [0]
           def shot(tag):
+              # Host-side frame from the emulator console (P3 proved it captures the ANGLE surface).
               n[0] += 1; p = f"{OUT}/shot_{n[0]:02d}_{tag}"
-              # P3: host-side frame from the emulator console (sees the GPU surface); guest screencap kept as a second copy.
               d = tempfile.mkdtemp(); subprocess.run(["adb", "emu", "screenrecord", "screenshot", d], capture_output=True); time.sleep(1)
               got = sorted(glob.glob(d + "/*.png"))
-              open(p + "_guest.png", "wb").write(adb("exec-out", "screencap", "-p"))
-              if got: shutil.copy(got[-1], p + ".png"); src = "host"
-              else: shutil.copy(p + "_guest.png", p + ".png"); src = "guest"
-              try: ext = Image.open(p + ".png").convert("L").getextrema()
-              except Exception as e: ext = str(e)
-              log(f"[{tag}] frame src={src} luma_extrema={ext}"); frames[tag] = p + ".png"
-              subprocess.run(["tesseract", p + ".png", p, "tsv"], capture_output=True)
+              if got: shutil.copy(got[-1], p + ".png")
+              else: open(p + ".png", "wb").write(adb("exec-out", "screencap", "-p"))
+              im = Image.open(p + ".png").convert("RGB"); frames[tag] = p + ".png"
+              # OCR on a 2x grayscale autocontrast copy (P3: button labels read as garbage at 1x).
+              ImageOps.autocontrast(im.convert("L")).resize((im.width * 2, im.height * 2)).save(p + "_ocr.png")
+              subprocess.run(["tesseract", p + "_ocr.png", p, "--psm", "11", "tsv"], capture_output=True); os.remove(p + "_ocr.png")
               words = []
               with open(p + ".tsv") as f:
                   for row in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
                       if row.get("text", "").strip() and float(row.get("conf", -1)) > 30:
-                          words.append((row["text"].strip(), int(row["left"]), int(row["top"]), int(row["width"]), int(row["height"])))
-              log(f"[{tag}] ocr:", " ".join(w[0] for w in words)[:400]); return words
+                          words.append((row["text"].strip(), int(row["left"]) // 2, int(row["top"]) // 2, int(row["width"]) // 2, int(row["height"]) // 2))
+              log(f"[{tag}] src={'host' if got else 'guest'} ocr:", " ".join(w[0] for w in words)[:500]); return words
+          def norm(t): return re.sub(r"[^a-z]", "", t.lower())
           def find(words, word):
               for t, l, tp, w, h in words:
-                  if re.sub(r"[^a-z]", "", t.lower()) == word.lower(): return (l + w // 2, tp + h // 2)
-          def tap(x, y, why): log(f"tap {x},{y} ({why})"); adb("shell", "input", "tap", str(x), str(y)); time.sleep(1.5)
-          W, H = map(int, re.search(rb"(\d+)x(\d+)", adb("shell", "wm", "size")).groups())
-          sc = min(W / 960, H / 540); hw, hh = W / sc, H / sc; portrait = hh > hw   # canvas_items + expand, base 960x540
-          def hud(x, y): return int(x * sc), int(y * sc)
-          SETTINGS = hud(hw - 12 - 3 * 108 + 50, (112 if portrait else 12) + (38 if portrait else 35))   # layout_hud(): Settings is button 0 of 3
-          JOY = hud(18 + 70, hh - 170 + 70)
+                  if norm(t).startswith(word.lower()): return (l + w // 2, tp + h // 2)
+          def has(words, *ws): return any(find(words, w) for w in ws)
+          def tap(x, y, why): log(f"tap {x},{y} ({why})"); adb("shell", "input", "tap", str(x), str(y)); time.sleep(2)
+          SETTINGS = (507, 297)   # measured on run 47034308067's frame (1080x2400), not layout math
+          JOY = (174, 2193)       # MOVE stick centre, measured on the same frame
           def running(): return adb("shell", "pidof", PKG, check=False).strip() != b""
           def launch(tag):
               adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); t = time.time()
-              for _ in range(90):
-                  time.sleep(2)
-                  if not running(): continue
-                  if time.time() - t > 30: break
-              log(f"{tag}: running={running()} after {time.time() - t:.0f}s"); return running()
+              while time.time() - t < 180:   # wait out the Godot splash: HUD text must be on screen
+                  time.sleep(5)
+                  if running() and has(shot(tag + "-wait"), "energy", "rapport", "settings"): break
+              ok = running(); log(f"{tag}: running={ok} hud_seen_after={time.time() - t:.0f}s"); return ok
           def open_settings(tag):
-              w = shot(tag + "-before-settings"); p = find(w, "Settings") or SETTINGS
-              tap(*p, "Settings (ocr)" if find(w, "Settings") else "Settings (layout math)")
-              time.sleep(2); w = shot(tag + "-settings-open"); return w
+              w = shot(tag + "-before-settings"); p = find(w, "settings") or SETTINGS
+              tap(*p, "Settings (ocr)" if find(w, "settings") else "Settings (measured)")
+              w = shot(tag + "-settings-open"); opened = has(w, "resume", "contrast", "hold")
+              log(f"{tag}: pause sheet open={opened}"); return w, opened
           def save():
               raw = adb("shell", "run-as", PKG, "cat", "files/full_day_preview.json", check=False)
               try: return json.loads(raw)
               except Exception: log("save read failed:", raw[:200]); return None
-          res = {"label": os.environ["LABEL"], "screen": f"{W}x{H}", "hud": f"{hw:.0f}x{hh:.0f}", "portrait": portrait}
-          log("listing:", adb("shell", "run-as", PKG, "ls", "-la", "files", check=False).decode(errors="replace"))
-          res["launch1"] = launch("launch1"); shot("launch1")
-          if not res["launch1"]: res["verdict"] = "LAUNCH FAIL (see logcat: a native crash here may be ENVIRONMENT MISMATCH)"; json.dump(res, open(f"{OUT}/result.json", "w"), indent=1); sys.exit(1)
-          w = open_settings("A"); res["settings_open_A"] = bool(find(w, "Resume")); a = save()
-          log("save A:", json.dumps(a)[:600] if a else None)
-          r = find(w, "Resume")
-          if r: tap(*r, "Resume")
-          time.sleep(1); shot("A-resumed")
-          log(f"joystick drag from {JOY}"); x, y = JOY
-          adb("shell", "input", "swipe", str(x), str(y), str(x), str(y - int(60 * sc)), "2500"); time.sleep(1)
-          adb("shell", "input", "swipe", str(x), str(y), str(x + int(60 * sc)), str(y), "2000"); time.sleep(1); shot("after-walk")
-          w = open_settings("B"); b = save(); log("save B:", json.dumps(b)[:600] if b else None)
-          c0 = "high" if find(w, "high") else "standard" if find(w, "standard") else "?"
-          cp = find(w, "Contrast"); before = frames.get("B-settings-open")
-          # layout_hud(): pause sheet is centred; Contrast is its last 70-unit button, ~102 units below centre.
-          tap(*(cp or hud(hw / 2, hh / 2 + 102)), "Contrast (ocr)" if cp else "Contrast (layout math)")
-          time.sleep(1.5); w2 = shot("contrast-toggled"); after = frames.get("contrast-toggled")
-          c1 = "high" if find(w2, "high") else "standard" if find(w2, "standard") else "?"
-          def sheet_counts(f):
-              # Pause-sheet box only. Standard: gold #b08a4f border/title; high contrast: white border/text, black fill.
-              im = Image.open(f).convert("RGB"); x0, y0 = hud(hw / 2 - 240, hh / 2 - 180); x1, y1 = hud(hw / 2 + 240, hh / 2 + 180)
-              px = list(im.crop((x0, y0, x1, y1)).getdata())
+          def contrast_word(w, c):
+              # The word on the Contrast button's own line: "standard" or "high".
+              for t, l, tp, ww, h in w:
+                  if abs(tp + h // 2 - c[1]) < 30 and l > c[0] and norm(t) in ("standard", "high"): return norm(t)
+              return "?"
+          def button_pixels(f, c):
+              # Strip of the Contrast button row, left of the label (fill + border, not text). Toggle-state proof only.
+              im = Image.open(f).convert("RGB"); y0, y1 = c[1] - 45, c[1] + 45
+              px = list(im.crop((40, y0, 1040, y1)).getdata())
               gold = sum(1 for r, g, b in px if abs(r - 176) < 40 and abs(g - 138) < 40 and abs(b - 79) < 40 and r > b + 50)
               white = sum(1 for r, g, b in px if r > 225 and g > 225 and b > 225)
-              return {"gold": gold, "white": white, "n": len(px)}
-          pd = None
-          if before and after:
-              pd = {"before": sheet_counts(before), "after": sheet_counts(after)}
-              bg, ag, bw, aw = pd["before"]["gold"], pd["after"]["gold"], pd["before"]["white"], pd["after"]["white"]
-              pd["flipped_to_high"] = bg > 500 and ag < bg * 0.25 and aw > bw
-          ocr_ok = c0 != c1 and "?" not in (c0, c1)
-          res["contrast"] = {"before_ocr": c0, "after_ocr": c1, "pixel_diff": pd, "note": "pixel diff = toggle-state proof only, not visual quality",
-                             "toggled": bool(ocr_ok or (pd and pd["flipped_to_high"]))}
+              black = sum(1 for r, g, b in px if r < 12 and g < 12 and b < 12)
+              return {"gold": gold, "white": white, "black": black}
+          res = {"label": os.environ["LABEL"], "run": "P4 final"}
+          res["launch1"] = launch("launch1")
+          if not res["launch1"]:
+              res["verdict"] = "LAUNCH FAIL"; json.dump(res, open(f"{OUT}/result.json", "w"), indent=1); sys.exit(1)
+          w, op = open_settings("A"); a = save(); log("save A:", json.dumps(a))
+          r = find(w, "resume")
+          if op and r: tap(*r, "Resume (ocr)")
+          shot("A-resumed")
+          x, y = JOY; log(f"joystick drag from {JOY}")   # stick only; no floor taps
+          adb("shell", "input", "swipe", str(x), str(y), str(x), str(y - 110), "2500"); time.sleep(1)
+          adb("shell", "input", "swipe", str(x), str(y), str(x + 110), str(y), "2000"); time.sleep(2); shot("after-walk")
+          w, opB = open_settings("B"); b = save(); log("save B:", json.dumps(b))
+          cB = find(w, "contrast"); con = {"sheet_open": opB, "contrast_found": bool(cB)}
+          if opB and cB:
+              con["before_ocr"] = contrast_word(w, cB); con["before_px"] = button_pixels(frames["B-settings-open"], cB)
+              tap(*cB, "Contrast (ocr)"); w2 = shot("contrast-toggled"); c2 = find(w2, "contrast") or cB
+              con["after_ocr"] = contrast_word(w2, c2); con["after_px"] = button_pixels(frames["contrast-toggled"], c2)
+              bp, ap = con["before_px"], con["after_px"]
+              con["px_flipped_to_high"] = ap["white"] > bp["white"] + 200 and ap["gold"] < bp["gold"] * 0.5
+              con["ocr_flipped"] = con["before_ocr"] == "standard" and con["after_ocr"] == "high"
+          else:
+              log("Contrast not located on an open sheet: no tap (no blind/floor taps)")
+          con["toggled"] = bool(con.get("ocr_flipped") or con.get("px_flipped_to_high"))
+          con["note"] = "pixel check = toggle-state proof only, not visual quality"
           adb("shell", "am", "force-stop", PKG); time.sleep(2); res["stopped"] = not running()
-          res["launch2"] = launch("launch2"); shot("launch2")
-          w = open_settings("C"); c = save(); log("save C:", json.dumps(c)[:600] if c else None)
+          res["launch2"] = launch("launch2")
+          w, opC = open_settings("C"); c = save(); log("save C:", json.dumps(c))
+          cC = find(w, "contrast")
+          if opC and cC:
+              con["after_relaunch_ocr"] = contrast_word(w, cC); con["after_relaunch_px"] = button_pixels(frames["C-settings-open"], cC)
+          con["persists_after_relaunch"] = {"high": True, "standard": False}.get(con.get("after_relaunch_ocr"), "unknown")
+          res["contrast"] = con
           moved = bool(a and b and a.get("position") != b.get("position"))
           restored = bool(b and c and c.get("history") == b.get("history") and c.get("position") and b.get("position")
                           and max(abs(p - q) for p, q in zip(c["position"], b["position"])) < 0.05)
           res.update(save_A=a, save_B=b, save_C=c, moved_by_touch=moved, save_restored=restored)
-          ok = res["launch2"] and restored and res["contrast"]["toggled"]
-          res["verdict"] = ("PASS" if ok else "FAIL") + " — " + os.environ["LABEL"]
-          json.dump(res, open(f"{OUT}/result.json", "w"), indent=1); log("RESULT", json.dumps({k: v for k, v in res.items() if not k.startswith("save_")}))
+          ok = res["launch2"] and restored and con["toggled"]
+          res["verdict"] = ("PASS" if ok else "FAIL") + " - " + os.environ["LABEL"]
+          json.dump(res, open(f"{OUT}/result.json", "w"), indent=1)
+          log("RESULT", json.dumps({k: v for k, v in res.items() if not k.startswith("save_")}))
           sys.exit(0 if ok else 1)
           PY
           python3 -I "$RUNNER_TEMP/drive.py"
