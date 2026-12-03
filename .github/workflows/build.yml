@@ -5,6 +5,7 @@ name: build
 # "Artifacts" box on GitHub; the phone can open them straight from the GitHub app/site.
 on:
   push:
+    branches-ignore: ['qa/wrr-android-emulator']
   pull_request:
   workflow_dispatch:
 
