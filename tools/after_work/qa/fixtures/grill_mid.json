@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "grill_mid",
+  "seed": 4242,
+  "description": "Mid-grill ticket: prep and dish pit done clean, grill open with patty 1 of 2 plated. partial QA, not full-day play.",
+  "state_hash": "a593f44638736cdf7a5f94480b3f37d253ba3c9deebaf83865a909aeb8e9c581",
+  "payload": {
+    "after_work_schema": 2,
+    "history": ["ready", "travel", "prep", "wash"],
+    "finished": false,
+    "fraction": 0.0,
+    "position": [-4.35, 0.0, -1.65],
+    "grill_plated": 1,
+    "open": "grill",
+    "results": {"prep": {"misses": 0, "burns": 0}, "wash": {"misses": 0, "burns": 0}}
+  }
+}
