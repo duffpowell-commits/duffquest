@@ -3,7 +3,7 @@
   "month": "NOVEMBER",
   "days": 30,
   "gala_day": 30,
-  "event_chance": 0.72,
+  "event_chance": 0.55,
   "extra_shift_pay": 60,
   "extra_shift_energy": -15,
   "start": {"cash": 200, "energy": 80},

@@ -1,7 +1,7 @@
 extends SceneTree
 ## WRR-MONTH-PROTO-001 headless tests (pure module, no scenes, no runtime integration).
 ## godot --headless --path . --script tools/wrr_month/test_wrr_month.gd [-- seeds]
-## Last line: "WRR MONTH: N passed, 0 failed". Criteria M1-M9 from the month prep (PR #255); docs/wrr/MONTH_PROTO_001.md.
+## Last line: "WRR MONTH: N passed, 0 failed". Criteria M1-M9 (+ seed precision, Codex review of 078f26b) from the month prep (PR #255); docs/wrr/MONTH_PROTO_001.md.
 const M = preload("res://tools/wrr_month/wrr_month.gd")
 var passed := 0
 var failed := 0
@@ -22,6 +22,7 @@ func _initialize() -> void:
 	test_consequence(data)
 	test_endings(data)
 	test_pay(data)
+	test_seed_precision(data)
 	print("WRR MONTH: %d passed, %d failed" % [passed, failed])
 	quit(0 if failed == 0 else 1)
 
@@ -81,7 +82,8 @@ func test_month_shape(data: Dictionary, seeds: int) -> void:
 		for d in range(1, data.days + 1):
 			var p: Dictionary = M.pick_for(s, d)
 			days += 1
-			if p.is_empty(): q += 1; continue
+			if int(s.headlines.get(str(d), 0)) == 0: q += 1 # quiet = no headline at all (a bill notice is a headline)
+			if p.is_empty(): continue
 			if p.tone == "positive": pos += 1
 			if p.tone == "negative": neg += 1
 			if s.headlines.get(str(d), 0) > 1: over_one += 1
@@ -154,3 +156,16 @@ func test_pay(data: Dictionary) -> void:
 	check(fixed, "M9 base shift pay is $72 on every day, event days included")
 	check(int(s.extra_by_week.get("1", 0)) == M.MAX_EXTRA_PER_WEEK, "M9 extra shifts capped at %d a week" % M.MAX_EXTRA_PER_WEEK)
 	check(int(s.extra_income) == int(data.extra_shift_pay) * (M.MAX_EXTRA_PER_WEEK + 1) and s.income_lines.has("extra_shift"), "M9 extra-shift income is its own line")
+
+## Codex review of 078f26b: an integer seed above 2^53 changed through a JSON round trip and day 1 diverged.
+## Seeds are constrained to 31 bits at new_run, so every stored seed survives JSON exactly.
+func test_seed_precision(data: Dictionary) -> void:
+	var big := 9007199254740993
+	var s: Dictionary = M.new_run(data, big)
+	var ok: bool = int(s.seed) >= 0 and int(s.seed) <= M.SEED_MASK
+	var r: Dictionary = M.from_save(JSON.parse_string(JSON.stringify(M.to_save(s))))
+	ok = ok and int(r.seed) == int(s.seed)
+	M.wake(data, s, 1); M.wake(data, r, 1)
+	check(ok and M.pick_for(s, 1) == M.pick_for(r, 1), "seed precision: a seed above 2^53 is held to 31 bits and survives JSON (day 1 identical)")
+	var neg: Dictionary = M.new_run(data, -5)
+	check(int(neg.seed) >= 0 and int(neg.seed) <= M.SEED_MASK, "seed precision: a negative seed is held to 31 bits too")

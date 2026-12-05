@@ -13,6 +13,7 @@ const BASE_PAY := 72 # main shift, fixed (8 legacy pay slots, not the 6 stations
 const NO_REPEAT := 5 # days before the same random event can roll again
 const MAX_EXTRA_PER_WEEK := 2
 const SAVE_VERSION := 1
+const SEED_MASK := 0x7fffffff # seeds held to 31 bits: JSON (float64) keeps them exact
 
 static func load_template(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -22,7 +23,7 @@ static func load_template(path: String) -> Dictionary:
 
 static func new_run(data: Dictionary, seed: int) -> Dictionary:
 	return {
-		"v": SAVE_VERSION, "seed": seed, "day": 0,
+		"v": SAVE_VERSION, "seed": seed & SEED_MASK, "day": 0,
 		"cash": int(data.start.cash), "energy": int(data.start.energy),
 		"rel": {}, "fulfill": 0, "flags": {}, "callbacks": {}, "pending_callbacks": [],
 		"picks": {}, "applied": {}, "chosen": {}, "headlines": {},

@@ -7,14 +7,17 @@ and `scripts/mornings.gd` are untouched.
 - Code: `tools/wrr_month/wrr_month.gd` (state is one plain Dictionary; `to_save` / `from_save` survive JSON).
 - Data: `tools/wrr_month/november.json` (fictional neighbours and places, explicit `tone`, no partner lines).
 - Tests: `godot --headless --path . --script tools/wrr_month/test_wrr_month.gd [-- seeds]`, which should end with
-  `WRR MONTH: 20 passed, 0 failed`. Each criterion was seen failing by breaking the rule it checks.
+  `WRR MONTH: 22 passed, 0 failed`. Each criterion was seen failing by breaking the rule it checks.
 
 ## Rules
 - One headline a day: authored day > random event > bill notice. A bill waits at most one day, then takes the
   next day without an authored headline (no random event that day). Every bill is paid exactly once.
 - A day's pick rolls once from (seed, day) and is stored; effects apply once. Reloading a morning never rerolls
-  or charges twice.
-- Quiet days about a third (measured 32.8% over 1000 seeds; band 25-40%). Each month has a positive (day 6
+  or charges twice. Seeds are held to 31 bits at `new_run` (`SEED_MASK`), so a save's seed survives JSON exactly
+  (a seed above 2^53 used to round and change day 1).
+- Quiet days about a third: a quiet day has no headline at all (a bill notice counts as a headline). Measured
+  31.7% over 1000 seeds at `event_chance` 0.55 (band 25-40%). Dec 5: the first build counted bill days as
+  quiet and reported 32.8% when the real figure was 19.4% (Codex review of 078f26b); fixed and retuned. Each month has a positive (day 6
   block party) and a negative (day 15 boiler) authored day, so both tones always happen; random events have no
   forced order. No random event repeats within 5 days.
 - Weekly themes (settling in, money, people, pressure) double the weight of matching events.
