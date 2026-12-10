@@ -7,6 +7,9 @@ cp tools/after_work/full_day/*.gd tools/after_work/full_day/*.tscn "$1/"
 # Art lane overlay: station food sprites (draw-only; tools/after_work/full_day/art/make_food.py).
 mkdir -p "$1/wrr_food" && cp tools/after_work/full_day/art/food/*.png "$1/wrr_food/"
 # Pre-baked kitchen_dress textures (imported with mipmaps; kitchen_dress.gd builds them itself if absent).
+# 3D work at the stations (work_cam.gd): authored work clips for the shared rig and the modelled food/hand props.
+cp tools/after_work/full_day/art/work_clips/work_clips.res "$1/models/work_clips.res"
+cp tools/after_work/full_day/art/food3d/food3d.glb "$1/models/wrr_food3d.glb"
 mkdir -p "$1/wrr_tex" && cp tools/after_work/full_day/art/kitchen_tex/*.png tools/after_work/full_day/art/kitchen_tex/*.png.import "$1/wrr_tex/"
 icons=2f0df832b92bf51ff59286dc851ee9f8051240b9
 mkdir -p "$1/assets/launcher"
@@ -22,6 +25,45 @@ for old in ('\tcast()\n','\tatmosphere()\n'):
     assert s.count(old)==1; s=s.replace(old,'\t# Solo playable fixture, no duplicate actor/idle particles.\n')
 # Art lane: dress surfaces/light in place right after the pinned builder lights the room (kitchen_dress.gd).
 assert s.count('\tlighting()\n')==1; s=s.replace('\tlighting()\n','\tlighting()\n\tpreload("res://kitchen_dress.gd").apply(self)\n')
+# The pinned grill carried two 38 cm brown cylinders as patties. The work view puts real-size modelled patties
+# on the line instead (work_cam.gd), so the stand-ins come off the staged copy.
+old='''	var food := material(Color("#70462e"), 0, .77)
+	weather(food, 57, false)
+	for x in [-.36, .24]:
+		var patty := cylinder(s, Vector3(x, 1.16, -.1), .19, .09, food)
+		var patty_mesh := patty.mesh as CylinderMesh
+		patty_mesh.top_radius = .175
+		patty_mesh.bottom_radius = .18
+		for i in 3:
+			box(s, Vector3(x - .1 + i * .1, 1.21, -.1), Vector3(.019, .008, .28), dark)
+'''
+assert s.count(old)==1; s=s.replace(old,'\t# Patties: modelled food placed by work_cam.gd.\n')
+# Same for the fryer's stand-in baskets (five steel fins, two rails and a handle per well): the work view lowers
+# and lifts a modelled wire basket of fries in the right well and plates on a cover board over the left one.
+old='''		for i in 5:
+			box(s, Vector3(x - .22 + i * .11, 1.18, -.08), Vector3(.018, .18, .55), steel)
+		for z in [-.36, .2]:
+			box(s, Vector3(x, 1.26, z), Vector3(.55, .04, .025), steel)
+		box(s, Vector3(x, 1.27, .42), Vector3(.055, .055, .50), dark)
+'''
+assert s.count(old)==1; s=s.replace(old,'')
+old='''	for x in [-.39,.39]:
+		for i in 7:
+			box(fryer_node,Vector3(x,1.23,-.34+i*.09),Vector3(.54,.018,.018),chrome)
+		for dx in [-.28,.28]:
+			for y in [1.12,1.19]:
+				box(fryer_node,Vector3(x+dx,y,-.08),Vector3(.018,.016,.55),chrome)
+		for i in 6:
+			box(fryer_node,Vector3(x-.19+i*.07,1.13,-.05),Vector3(.038,.032,.24),amber).rotation.y = .15 * (i%3)
+'''
+assert s.count(old)==1; s=s.replace(old,'')
+# The grill's loose turner and three floating bun halves: the turner is in Duff's hand now and the buns are on the plates.
+old='''	box(grill_node,Vector3(.64,1.15,.20),Vector3(.19,.025,.24),steel)
+	box(grill_node,Vector3(.64,1.17,.42),Vector3(.06,.04,.23),dark)
+	for i in 3:
+		cylinder(grill_node,Vector3(-.54+i*.16,1.18,.28),.08,.035,wood)
+'''
+assert s.count(old)==1; s=s.replace(old,'')
 k.write_text(s)
 # Art lane: couch and preview bed visual meshes on the staged apartment copy, once its room is built (apartment_dress.gd).
 a=p/'apartment_preview.gd'; s=a.read_text(); assert s.count('\tadd_contact_shadows()\n')==1
