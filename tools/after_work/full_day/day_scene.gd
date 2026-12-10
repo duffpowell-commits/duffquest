@@ -217,6 +217,7 @@ func _physics_process(delta: float) -> void:
 	if paused_preview or sink_open or grill_open or fryer_open or prep_open or salad_open or pass_open:
 		if goal_guide: goal_guide.hide()
 		if marks_changed(): checkpoint()
+		if work_cam and paused_preview: work_cam.rest()
 		if not (work_cam and not paused_preview and work_cam.tick(delta,open_station_id(),open_station_node())): update_locomotion(0)
 		return
 	if work_cam: work_cam.tick(delta,"",null)

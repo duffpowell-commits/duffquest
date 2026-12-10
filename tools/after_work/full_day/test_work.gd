@@ -11,12 +11,17 @@ var clips := {} # station id -> {clip name: true}
 var cam_faults: Array = []
 var cam_seen := {} # station id -> picture was showing
 var open_frames := 0
+var stand_miss := {} # station id -> closest Duff's body got to the station's own standing spot (m)
 
 func watch() -> void:
 	if not s or not is_instance_valid(s) or not s.active: return
 	var id: String = s.open_station_id()
 	if id == "": return
 	open_frames += 1
+	var yaw: float = s.work_cam.SPEC[id].yaw
+	var stand: Vector3 = s.DAY_SPOTS[id][1] + Vector3(-sin(yaw), 0, -cos(yaw)) * float(s.work_cam.SPEC[id].push)
+	var off: Vector3 = s.actor.global_position - stand
+	stand_miss[id] = minf(float(stand_miss.get(id, 99.0)), Vector2(off.x, off.z).length())
 	var now: String = s.actor.current
 	if now.begins_with("work:"):
 		if not clips.has(id): clips[id] = {}
@@ -53,6 +58,11 @@ func touch(at: Vector2) -> void:
 func play_grill(capture_name: String) -> bool:
 	if mode == "sloppy":
 		await tap(s.grill.tap_button)
+		# Settings opened and closed mid-sear: the picture rests, then Duff is back at the grill, not standing idle.
+		await phys(20); await tap(s.pause_button); await phys(10)
+		check("paused mid-sear: the shift holds and the picture rests", s.paused_preview and not s.work_cam.visible)
+		await tap(s.pause_resume); await phys(20)
+		check("resumed: Duff is tending the grill again (%s)" % s.actor.current, not s.paused_preview and s.actor.current == "work:grill_tend" and s.work_cam.showing() == s.work_cam.picture.has_area())
 		var n := 0
 		while s.grill.burns == 0 and n < 3000: await phys(1); n += 1
 		check("sloppy: a patty left on the grill burns (%d steps)" % n, s.grill.burns == 1)
@@ -130,7 +140,8 @@ func run() -> void:
 				if not got.has(c): missing.append(c)
 			check("%s: Duff did the job in 3D (%s)" % [id, ", ".join(got.keys())], missing.is_empty())
 			check("%s: the picture showed while it was open" % id, cam_seen.has(id) == roomy)
-			await phys(12)
+			check("%s: Duff stood at the station's own spot, wherever it was opened from (%.3f m off)" % [id, float(stand_miss.get(id, 99.0))], float(stand_miss.get(id, 99.0)) < .01)
+			await phys(30)
 			check("%s closed: Duff is back on his spot in a walk/idle clip, picture gone" % id, s.actor.position == Vector3.ZERO and s.actor.current in ["idle","walking"] and not s.work_cam.visible)
 		if id == "travel":
 			await phys(4)
@@ -141,6 +152,10 @@ func run() -> void:
 			await tap(s.save_button); var saved: Dictionary = s.loop.state.duplicate(true)
 			s.queue_free(); await frames(2); await new_scene(); await phys(6)
 			check("save and reload mid-shift: same day state, Kitchen cam still on, burgers still plated", s.loop.state == saved and s.work_view and s.work_cam.grill_plates[1][2].visible)
+		if id == "fryer":
+			var tints: Array = []
+			for plate in s.work_cam.fry_plates: tints.append(((plate[1] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color)
+			check("both plates of fries are out and fried, neither left the colour of raw potato (%s %s)" % [tints[0], tints[1]], s.work_cam.fry_plates[0][1].visible and s.work_cam.fry_plates[1][1].visible and tints[0].g < .86 and tints[1].g < .86)
 		if id == "close":
 			var g: Dictionary = s.loop.grade_summary()
 			print("WORK_SHIFT mode=", mode, " grade=", s.loop.state.grade, " pay=", s.loop.state.shift_pay, " cash=", s.loop.state.cash, " results=", JSON.stringify(s.loop.station_results), " summary=", JSON.stringify(g))
@@ -151,8 +166,19 @@ func run() -> void:
 				check("a sloppy shift does not grade S (%s)" % s.loop.state.grade, s.loop.state.grade != "S")
 				check("the card names the burn and the slips", int(s.loop.station_results.grill.burns) == 1 and int(s.loop.station_results["pass"].misses) == 2)
 	check("next morning: day 8, bills paid, rested", s.loop.state.finished and s.loop.state.cash == 2 and s.loop.state.energy == 97 and s.loop.state.day == 8)
-	check("the picture never left the screen or covered a panel (%d station steps watched)" % open_frames, cam_faults.is_empty())
+	check("the picture never left the screen or covered a panel (%d station steps watched, shown at %d stations)" % [open_frames, cam_seen.size()], cam_faults.is_empty() and open_frames > 0 and cam_seen.size() == (6 if roomy else 0))
 	for f in cam_faults.slice(0, 5): print("  CAM FAULT ", f)
 	await tap(s.replay); await phys(6)
-	check("replay: a new day clears the line (raw patties back, plates empty)", s.loop.state.phase == "ready" and not s.work_cam.grill_plates[0][2].visible)
+	check("replay: a new day starts at home with the plates cleared", s.loop.state.phase == "ready" and not s.work_cam.grill_plates[0][2].visible and not s.work_cam.fry_plates[0][1].visible)
+	# A second shift in the same sitting: the kitchen outfit goes back on over a body that now carries the turner and sponge.
+	for id in ["ready", "travel"]:
+		await phys(2); setup_grid()
+		if not await action(id, ""): check("second day action " + id, false); s.reset_preview(); quit(1); return
+	await phys(4)
+	check("second day: raw patties are back on the tray, nothing plated", s.work_cam.tray_raw[0].visible and s.work_cam.tray_raw[1].visible and not s.work_cam.grill_plates[0][2].visible)
+	var own := true
+	for held in [s.work_cam.spatula, s.work_cam.sponge]:
+		for m in [held] + held.get_children():
+			if m is MeshInstance3D: own = own and (m.material_override != null or m.get_surface_override_material(0) == null)
+	check("second day: the turner and sponge keep their own materials under the kitchen outfit", own)
 	s.reset_preview(); print("WORK ", "ALL PASS" if fails == 0 else "FAILED %d" % fails); quit(1 if fails else 0)

@@ -1,7 +1,8 @@
 extends SceneTree
-## Bakes art/work_clips/work_clips.glb (authored by art/work_clips/work_clips.py in Blender) into the
-## AnimationLibrary the full-day preview loads: models/work_clips.res. Run in a staged full-day project:
-##   cp <repo>/tools/after_work/full_day/art/work_clips/work_clips.glb <staged>/work_clips_src.glb
+## Bakes the GLB that art/work_clips/work_clips.py writes from Blender (an intermediate, not committed: run
+## that script to make it) into the AnimationLibrary the full-day preview loads: models/work_clips.res.
+## Run in a staged full-day project:
+##   cp <the GLB work_clips.py wrote> <staged>/work_clips_src.glb
 ##   godot --headless --path <staged> --import
 ##   godot --headless --path <staged> --script bake_work_clips.gd
 ## Rotation tracks only, plus the hips height: the body mesh, its rest pose and its proportions stay each

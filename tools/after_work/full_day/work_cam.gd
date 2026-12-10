@@ -69,6 +69,11 @@ var enabled := false
 var picture := Rect2()
 var line_sig: Array = []
 var toss_left := 0.0
+var stand := Vector3.ZERO # where the body works, relative to the walked position
+var cheer := false # the job just finished: he reacts once his hands are free
+var fry_shown := FRY_RAW # colour of the fries in the basket on the last step
+var basket_empty := false # just plated: the basket rides back to the rack empty
+const STEP_SPEED := 4.0 # m/s, the body easing to and from its working spot
 
 # --- props -----------------------------------------------------------------------------------------
 var patty: Node3D
@@ -193,6 +198,10 @@ func build_props() -> void:
 	spatula = piece("spatula"); spatula.scale = Vector3.ONE * 1.25; sponge = piece("sponge")
 	day.actor.attach("RightHand", spatula, Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3(0, 7, 2)))
 	day.actor.attach("RightHand", sponge, Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3(-3, 9, 0)))
+	# The kitchen outfit re-dresses every mesh under the body each time he walks in; these are tools, not him.
+	for held in [spatula, sponge]:
+		for m in [held] + held.get_children():
+			if m is MeshInstance3D and m.mesh.get_surface_count() == 1: m.material_override = m.mesh.surface_get_material(0)
 	spatula.hide(); sponge.hide()
 
 # --- picture ----------------------------------------------------------------------------------------
@@ -222,6 +231,10 @@ func unveil() -> void:
 	visible = picture.has_area()
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED
 
+## Settings is open over the station: nothing to watch, nothing to draw.
+func rest() -> void:
+	hide(); view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
 func showing() -> bool: return visible and picture.has_area()
 
 func aim() -> void:
@@ -233,7 +246,7 @@ func aim() -> void:
 func play(name: String, one_shot := false) -> void:
 	var player: AnimationPlayer = day.actor.player
 	if not player.has_animation("work/" + name): return
-	if not one_shot and clip == name and busy <= 0.0: return
+	if not one_shot and clip == name and busy <= 0.0 and day.actor.current == "work:" + name: return
 	clip = name
 	day.actor.current = "work:" + name # so the walk/idle call after the station blends back in
 	player.speed_scale = 1.0
@@ -262,14 +275,18 @@ func run_moves(delta: float) -> void:
 ## Returns true while it is driving Duff's body (the day scene then leaves his clip alone).
 func tick(delta: float, open_id: String, station) -> bool:
 	if open_id == "" or station == null:
-		if id != "": leave()
-		elif (props != null and is_instance_valid(props)) or (day.in_kitchen and ensure_world()):
+		var was_open := id != ""
+		if was_open: leave()
+		if day.actor and day.actor.position != Vector3.ZERO: day.actor.position = day.actor.position.move_toward(Vector3.ZERO, STEP_SPEED * delta)
+		if not was_open and ((props != null and is_instance_valid(props)) or (day.in_kitchen and ensure_world())):
 			var l = day.loop; var sig := [l.grill_plated, l.fryer_plated, l.salad_done, l.wash_racked, l.history.size()]
 			if sig != line_sig: line_sig = sig; sync_products()
 		return false
 	if not ensure_world(): return false
 	if open_id != id: enter(open_id, station)
+	if not visible and picture.has_area(): unveil() # back from Settings
 	day.actor.turn_to(SPEC[id].yaw)
+	day.actor.position = day.actor.position.move_toward(stand, STEP_SPEED * delta)
 	busy = maxf(0.0, busy - delta)
 	if toss_left > 0.0:
 		toss_left = maxf(0.0, toss_left - delta)
@@ -282,21 +299,25 @@ func tick(delta: float, open_id: String, station) -> bool:
 		"prep": watch_prep(station)
 		"salad": watch_salad(station)
 		"pass": watch_pass(station)
+	if not String(day.actor.current).begins_with("work:"): busy = 0.0 # Settings put him at ease mid-move: straight back to the job
+	if cheer and busy <= 0.0: cheer = false; act("react_good")
 	if busy <= 0.0 and loop_clip != "": play(loop_clip)
 	return true
 
 func enter(open_id: String, station) -> void:
-	id = open_id; seen = {}; move = {}; clip = ""; busy = 0.0; loop_clip = "work_idle"
+	id = open_id; seen = {}; move = {}; clip = ""; busy = 0.0; loop_clip = "work_idle"; toss_left = 0.0; cheer = false; basket_empty = false
+	# He works from the station's own spot, a step in from where the walk is allowed to stop: the food and the
+	# camera are placed for that spot, and a station opens from anywhere within reach of it.
 	var yaw: float = SPEC[id].yaw
-	day.actor.position = Vector3(-sin(yaw), 0, -cos(yaw)) * float(SPEC[id].push)
+	var spot: Vector3 = day.DAY_SPOTS[id][1] - day.player.position if day.DAY_SPOTS.has(id) else Vector3.ZERO
+	stand = Vector3(spot.x, 0, spot.z) + Vector3(-sin(yaw), 0, -cos(yaw)) * float(SPEC[id].push)
 	spatula.visible = id == "grill"; sponge.visible = id == "wash"
 	aim(); unveil()
 	sync_products()
 
 func leave() -> void:
-	id = ""; move = {}; clip = ""; busy = 0.0
+	id = ""; move = {}; clip = ""; busy = 0.0; toss_left = 0.0; cheer = false
 	hide(); view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if day.actor: day.actor.position = Vector3.ZERO
 	if spatula: spatula.hide(); sponge.hide()
 	if props and is_instance_valid(props): sync_products()
 
@@ -329,7 +350,7 @@ func changed(key: String, value) -> bool:
 func slips(station) -> void:
 	var burnt: bool = "burns" in station and changed("burns", station.burns)
 	if changed("misses", station.misses) or burnt: act("react_bad")
-	if changed("completed", station.completed) and station.completed: act("react_good")
+	if changed("completed", station.completed) and station.completed: cheer = true
 
 func watch_grill(g) -> void:
 	var first := seen.is_empty()
@@ -368,13 +389,21 @@ func watch_fryer(f) -> void:
 	slips(f)
 	var stage_changed := changed("stage", f.stage)
 	var plated_changed := changed("plated", f.plated)
+	# The station starts the next basket in the same step it plates or burns one, so the colour of what was
+	# just cooked is the one shown a step ago, and it stays with the basket until the basket is back on the rack.
+	var cooked := fry_shown
 	var tint := FRY_RAW
 	match f.stage:
 		f.Stage.FRY: tint = FRY_RAW.lerp(FRY_GOLD, clampf(f.cook * 1.15, 0, 1))
 		f.Stage.DRAIN, f.Stage.DONE: tint = FRY_GOLD.lerp(FRY_BURNT, clampf((f.fried - .8) * 3.0, 0, 1)) if f.fried > .8 else FRY_RAW.lerp(FRY_GOLD, clampf(f.fried * 1.15, 0, 1))
+		f.Stage.RACK:
+			if (stage_changed and not first) or move.has("basket"): tint = cooked
 	if burnt: tint = FRY_BURNT
+	if plated_changed and f.plated > 0 and not first: basket_empty = true
+	elif f.stage != f.Stage.RACK or not move.has("basket"): basket_empty = false
+	fry_shown = tint
 	(basket_fries.material_override as StandardMaterial3D).albedo_color = tint
-	basket_fries.visible = f.stage != f.Stage.DONE
+	basket_fries.visible = f.stage != f.Stage.DONE and not basket_empty
 	if first:
 		basket.position = rack_spot() if f.stage == f.Stage.RACK else oil_spot() if f.stage == f.Stage.FRY else drain_spot()
 	if stage_changed and not burnt:
@@ -384,7 +413,7 @@ func watch_fryer(f) -> void:
 			f.Stage.RACK: send("basket", basket, rack_spot(), .5, .05)
 	if plated_changed and f.plated > 0:
 		act("plate_up"); fry_plates[f.plated - 1][1].show()
-		(fry_plates[f.plated - 1][1].material_override as StandardMaterial3D).albedo_color = tint
+		(fry_plates[f.plated - 1][1].material_override as StandardMaterial3D).albedo_color = cooked if f.stage == f.Stage.RACK else tint
 	if burnt: send("basket", basket, rack_spot(), .6, .08)
 	basket.rotation = Vector3(.22 if f.stage == f.Stage.DRAIN else 0.0, 0, 0)
 	loop_clip = "fry_wait" if f.stage == f.Stage.FRY else "work_idle"
@@ -413,7 +442,7 @@ func watch_prep(p) -> void:
 	loop_clip = "work_idle"
 
 func slips_prep(p) -> void:
-	if changed("completed", p.completed) and p.completed: act("react_good")
+	if changed("completed", p.completed) and p.completed: cheer = true
 
 func watch_salad(s) -> void:
 	var first := seen.is_empty()
