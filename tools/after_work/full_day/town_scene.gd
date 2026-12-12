@@ -8,7 +8,7 @@ const Geo = preload("res://nb_geography.gd")
 const Daylight = preload("res://porch_daylight.gd")
 ## Each zone lives at its own far-apart origin so colliders never overlap; one is shown at a time.
 const ORIGINS := {"street": Vector3(0,0,80), "grocery": Vector3(60,0,0), "cafe": Vector3(120,0,0), "club": Vector3(180,0,0)}
-const STREET_BOUNDS := Rect2(-31.2,-17.2,62.4,34.4)
+const STREET_BOUNDS := Rect2(-31.2,-19.0,62.4,38.0)
 const DOORS := {"t_door_home": ["home","Home"], "t_door_fork": ["fork","The Busted Spatula"], "t_door_grocery": ["grocery","Grocery"],
 	"t_door_cafe": ["ghoster","Seen Cafe"], "t_door_club": ["djvape","Club Cloud 9"]}
 const DOOR_ZONE := {"t_door_grocery": "grocery", "t_door_cafe": "cafe", "t_door_club": "club"}
@@ -135,7 +135,7 @@ func update_camera() -> void:
 	var o: Vector3 = ORIGINS[zone_name]
 	var at: Vector3; var target: Vector3
 	if zone_name == "street":
-		var f := Vector3(clampf(player.position.x,o.x-26.0,o.x+26.0),0,clampf(player.position.z,o.z-13.0,o.z+13.0))
+		var f := Vector3(clampf(player.position.x,o.x-26.0,o.x+26.0),0,clampf(player.position.z,o.z-15.0,o.z+15.0))
 		camera.size = 16.0 if portrait else 13.0
 		at = f + Vector3(0,11.5,10.0); target = f + Vector3(0,0,-.4)
 	else:
@@ -183,10 +183,10 @@ func walk_grid() -> Dictionary:
 	return walk_grids[zone_name]
 func street_grid() -> AStarGrid2D:
 	if walk_grids.has("street"): return walk_grids["street"]
-	var g := AStarGrid2D.new(); g.region = Rect2i(0,0,125,69); g.cell_size = Vector2(.5,.5); g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; g.update()
+	var g := AStarGrid2D.new(); g.region = Rect2i(0,0,125,77); g.cell_size = Vector2(.5,.5); g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; g.update()
 	for x in g.region.size.x:
 		for y in g.region.size.y:
-			var m := Vector2((-31.0 + x * .5) * 10.0 + 320.0,(-17.0 + y * .5) * 10.0 + 180.0)
+			var m := Vector2((-31.0 + x * .5) * 10.0 + 320.0,(-19.0 + y * .5) * 10.0 + 180.0)
 			var solid := false
 			for p in Geo.PLACES:
 				if p[2].grow(6).has_point(m): solid = true
@@ -195,7 +195,7 @@ func street_grid() -> AStarGrid2D:
 	return g
 func street_cell(g: AStarGrid2D, p: Vector3) -> Vector2i:
 	var l := p - ORIGINS.street
-	var c := Vector2i(clampi(roundi((l.x + 31.0) / .5),0,124),clampi(roundi((l.z + 17.0) / .5),0,68))
+	var c := Vector2i(clampi(roundi((l.x + 31.0) / .5),0,124),clampi(roundi((l.z + 19.0) / .5),0,76))
 	if not g.is_point_solid(c): return c
 	for r in range(1,8):
 		for dx in range(-r,r + 1):
@@ -209,7 +209,7 @@ func walk_to(id: String) -> void:
 	var g := street_grid()
 	var a := street_cell(g,player.position); var b := street_cell(g,goal_spot(id)[1])
 	auto_path = []
-	for c in g.get_id_path(a,b): auto_path.append(Vector3(ORIGINS.street.x - 31.0 + c.x * .5,0,ORIGINS.street.z - 17.0 + c.y * .5))
+	for c in g.get_id_path(a,b): auto_path.append(Vector3(ORIGINS.street.x - 31.0 + c.x * .5,0,ORIGINS.street.z - 19.0 + c.y * .5))
 	auto_path.append(goal_spot(id)[1])
 	auto_target = id
 # ------------------------------------------------------------------------------------------- the cards

@@ -58,7 +58,7 @@ func street_path(id: String) -> Array:
 	var g: AStarGrid2D = s.street_grid()
 	var a: Vector2i = s.street_cell(g,s.player.position); var b: Vector2i = s.street_cell(g,s.active_spots()[id][1])
 	var pts: Array = []
-	for c in g.get_id_path(a,b): pts.append(Vector3(s.ORIGINS.street.x - 31.0 + c.x * .5,0,s.ORIGINS.street.z - 17.0 + c.y * .5))
+	for c in g.get_id_path(a,b): pts.append(Vector3(s.ORIGINS.street.x - 31.0 + c.x * .5,0,s.ORIGINS.street.z - 19.0 + c.y * .5))
 	pts.append(s.active_spots()[id][1])
 	return pts
 func go(id: String) -> bool:

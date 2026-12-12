@@ -22,7 +22,7 @@ static func build(root: Node3D) -> Dictionary:
 		if abs(x-316) > 35: kit.box(Geo.world(Vector2(x,175))+Vector3(0,.045,0),Vector3(1.5,.01,.09),stripe)
 	for y in range(12,360,32):
 		if abs(y-175) > 35: kit.box(Geo.world(Vector2(316,y))+Vector3(0,.045,0),Vector3(.09,.01,1.5),stripe)
-	Mk.blocker(root,"StreetFloor",Vector3(0,-.15,0),Vector3(66,.3,38))
+	Mk.blocker(root,"StreetFloor",Vector3(0,-.15,0),Vector3(66,.3,42))
 	for place in Geo.PLACES:
 		var r: Rect2 = place[2]
 		kit.building(Geo.world(r.get_center()),r.size*.1,place[4],place[1])
@@ -30,8 +30,8 @@ static func build(root: Node3D) -> Dictionary:
 		kit.box(Geo.world(door)+Vector3(0,.04,0),Vector3(1.8,.1,1.4),walk)
 		var c := Geo.world(r.get_center())
 		Mk.blocker(root,"Bld_"+str(place[0]),c+Vector3(0,1.5,0),Vector3(r.size.x*.1,3.0,r.size.y*.1))
-	Mk.blocker(root,"EdgeN",Vector3(0,1,-17.6),Vector3(66,2,.4)); Mk.blocker(root,"EdgeS",Vector3(0,1,17.6),Vector3(66,2,.4))
-	Mk.blocker(root,"EdgeW",Vector3(-31.8,1,0),Vector3(.4,2,36)); Mk.blocker(root,"EdgeE",Vector3(31.8,1,0),Vector3(.4,2,36))
+	Mk.blocker(root,"EdgeN",Vector3(0,1,-19.6),Vector3(66,2,.4)); Mk.blocker(root,"EdgeS",Vector3(0,1,19.6),Vector3(66,2,.4))
+	Mk.blocker(root,"EdgeW",Vector3(-31.8,1,0),Vector3(.4,2,40)); Mk.blocker(root,"EdgeE",Vector3(31.8,1,0),Vector3(.4,2,40))
 	var metal = kit.material("iron",Color("49474a"))
 	var light = kit.material("lamp",Color("ffd59c"),"plain",true)
 	for x in [20,170,290,350,450,625]:
