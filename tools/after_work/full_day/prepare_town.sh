@@ -4,11 +4,7 @@
 #   bash tools/after_work/full_day/prepare_town.sh /absolute/new/project-directory
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-bash tools/after_work/prepare_full_day.sh "$1"
-# Neighbourhood foundation (#231 c310fe61), ported as its own step: the street layout and its exterior kit.
-cp spike_full3d/neighborhood/geography.gd "$1/nb_geography.gd"
-cp spike_full3d/neighborhood/kit.gd "$1/nb_kit.gd"
-cp spike_full3d/porch_daylight.gd "$1/porch_daylight.gd"
+bash tools/after_work/prepare_full_day.sh "$1" # also stages the #231 street sources (nb_*.gd) and porch_daylight.gd
 python3 - "$1" <<'PY_TOWN'
 from pathlib import Path
 import sys
