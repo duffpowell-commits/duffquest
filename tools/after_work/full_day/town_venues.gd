@@ -264,9 +264,9 @@ static func build_club(root: Node3D) -> Dictionary:
 	Mk.blocker(root,"Sofa",Vector3(4.05,.45,.3),Vector3(.8,.9,2.1))
 	k.cyl(Vector3(3.0,.38,.3),.34,.05,walnut); k.cyl(Vector3(3.0,.19,.3),.04,.38,black); k.cyl(Vector3(3.0,.46,.3),.045,.1,amber)
 	Mk.blocker(root,"LowTable",Vector3(3.0,.3,.3),Vector3(.7,.6,.7))
-	k.box(Vector3(-3.6,.3,.95),Vector3(.7,.6,.7),navy) # navy armchair (west of the clear floor, beside the door wall)
-	k.box(Vector3(-3.95,.7,.95),Vector3(.12,.6,.7),navy)
-	Mk.blocker(root,"Armchair",Vector3(-3.7,.35,.95),Vector3(.8,.7,.75))
+	k.box(Vector3(-3.7,.3,.0),Vector3(.7,.6,.7),navy) # navy armchair beside the stage, clear of the door path
+	k.box(Vector3(-4.05,.7,.0),Vector3(.12,.6,.7),navy)
+	Mk.blocker(root,"Armchair",Vector3(-3.8,.35,.0),Vector3(.8,.7,.75))
 	# amber practicals: sconces, table lamp, stage wash
 	for p in [Vector3(-.6,2.1,-3.3),Vector3(1.0,2.1,-3.3),Vector3(-4.5,2.0,-.6),Vector3(-4.5,2.0,-2.4)]:
 		k.box(p,Vector3(.14,.3,.1),amber); lamps.append(Mk.lamp(root,p+Vector3(.3,0,.25),Color("#ffb04a"),.85,4.2))
