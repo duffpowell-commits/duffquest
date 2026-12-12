@@ -5,7 +5,7 @@
    "purchases_count": 0,
    "title": "Wash, Rinse, Regret",
    "url": "https://3-eyedfox.itch.io/duff-quest",
-   "views_count": 43
+   "views_count": 44
   },
   "5453423": {
    "downloads_count": 4,
@@ -26,7 +26,7 @@
    "purchases_count": 0,
    "title": "Lethemoor",
    "url": "https://3-eyedfox.itch.io/lethemoor",
-   "views_count": 68
+   "views_count": 69
   },
   "5575038": {
    "downloads_count": 0,
@@ -69,7 +69,28 @@
    "title": "WRR \u2014 Prep review c639248",
    "url": "https://3-eyedfox.itch.io/wrr-prep-review-c639248",
    "views_count": 3
+  },
+  "5578572": {
+   "downloads_count": 0,
+   "purchases_count": 0,
+   "title": "WRR \u2014 Cold orders restore review 8236c5f",
+   "url": "https://3-eyedfox.itch.io/wrr-t056-review-8236c5f",
+   "views_count": 5
+  },
+  "5579917": {
+   "downloads_count": 0,
+   "purchases_count": 0,
+   "title": "Slop Wars \u2014 Astra Dialogue Review df4725e",
+   "url": "https://3-eyedfox.itch.io/slop-wars-t060-review-df4725e",
+   "views_count": 7
+  },
+  "5581329": {
+   "downloads_count": 0,
+   "purchases_count": 0,
+   "title": "Slop Wars \u2014 Tutorial and Dialogue Review a53486b",
+   "url": "https://3-eyedfox.itch.io/slop-wars-t062-review-a53486b",
+   "views_count": 4
   }
  },
- "ts": 1796986577
+ "ts": 1797055018
 }
