@@ -136,15 +136,15 @@ func update_camera() -> void:
 	var at: Vector3; var target: Vector3
 	if zone_name == "street":
 		var f := Vector3(clampf(player.position.x,o.x-26.0,o.x+26.0),0,clampf(player.position.z,o.z-15.0,o.z+15.0))
-		camera.size = 16.0 if portrait else 13.0
+		camera.size = 23.0 if portrait else 13.0
 		at = f + Vector3(0,11.5,10.0); target = f + Vector3(0,0,-.4)
 	else:
-		camera.size = 10.6 if portrait else 7.2
+		camera.size = 15.5 if portrait else 7.2
 		# Interiors sit a little lower on screen so the back wall clears the HUD bar.
 		var lift := .5 if portrait else 1.0
 		at = o + Vector3(0,6.3,9.0 - lift); target = o + Vector3(0,.55,-.6 - lift)
 		if portrait:
-			var x := clampf(player.position.x - o.x,-1.8,1.8); at.x += x; target.x += x
+			var x := clampf(player.position.x - o.x,-.8,.8); at.x += x; target.x += x
 			at.z += (player.position.z - o.z) * .55; target.z += (player.position.z - o.z) * .55
 	camera.position = at; camera.look_at(target); camera_player = player.position
 # ------------------------------------------------------------------------------------- spots, goals, walking
