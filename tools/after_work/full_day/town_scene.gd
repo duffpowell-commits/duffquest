@@ -140,7 +140,9 @@ func update_camera() -> void:
 		at = f + Vector3(0,11.5,10.0); target = f + Vector3(0,0,-.4)
 	else:
 		camera.size = 10.6 if portrait else 7.2
-		at = o + Vector3(0,6.3,9.0); target = o + Vector3(0,.55,-.6)
+		# Interiors sit a little lower on screen so the back wall clears the HUD bar.
+		var lift := .5 if portrait else 1.0
+		at = o + Vector3(0,6.3,9.0 - lift); target = o + Vector3(0,.55,-.6 - lift)
 		if portrait:
 			var x := clampf(player.position.x - o.x,-1.8,1.8); at.x += x; target.x += x
 			at.z += (player.position.z - o.z) * .55; target.z += (player.position.z - o.z) * .55
