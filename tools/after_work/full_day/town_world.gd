@@ -76,5 +76,6 @@ static func build(root: Node3D) -> Dictionary:
 		var at := Geo.world(Geo.MARKERS[marker])
 		kit.box(at+Vector3(0,.7,0),Vector3(.1,1.4,.1),metal)
 		kit.box(at+Vector3(0,1.4,0),Vector3(.55,.35,.1),light)
+		if marker.begins_with("bus_"): Mk.tag(root,"BUS STOP",at+Vector3(0,1.95,0),36,Color("#f5ecd5"),.0046)
 	kit.finish()
 	return {"kit": kit, "lamps": lamps}

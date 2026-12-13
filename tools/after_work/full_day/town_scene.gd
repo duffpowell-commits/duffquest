@@ -159,6 +159,17 @@ func goal_target() -> String:
 	if not active or loop.state.finished or not pending.is_empty() or paused_preview or zone_name != "street": return ""
 	var id := "t_door_fork" if loop.state.phase == "travel" else "t_door_home"
 	return "" if nearest_spot() == id else id
+## A storefront door is a wide pad, not a point: walking along the frontage at sidewalk distance must offer the door.
+## (Torque, T-063: no Use prompt at the Grocery, Seen Cafe or Club doors; the base 0.92 m radius is for indoor objects.)
+const DOOR_RADIUS := 2.1
+func nearest_spot() -> String:
+	if zone_name != "street" or not in_town(): return super.nearest_spot()
+	var found := ""; var best := DOOR_RADIUS
+	for id in active_spots():
+		var at: Vector3 = active_spots()[id][1]
+		var d := Vector2(player.position.x - at.x,player.position.z - at.z).length()
+		if d < best: found = id; best = d
+	return found
 func free_position(p: Vector3) -> bool:
 	if not in_town(): return super.free_position(p)
 	var o: Vector3 = ORIGINS[zone_name]; var l := p - o
