@@ -70,7 +70,7 @@ How the blind review is run:
 
 ## How to build and test
 
-- Godot 4.7.2-stable Linux at `/usr/local/bin/godot`. First time: `godot --headless --path spike_full3d --import`.
+- Godot 4.8-stable Linux at `/usr/local/bin/godot`. First time: `godot --headless --path spike_full3d --import`.
 - Smoke: `godot --headless --path spike_full3d --script smoke.gd`. Every line must be PASS, with no FAIL and no SCRIPT ERROR.
 - Repo gate before any push: `tools/test.sh` must print TESTS PASS, then run `git checkout -- .godot/exported`.
 - Commit and push in separate commands. No force push and no direct push to main.

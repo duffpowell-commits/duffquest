@@ -4,7 +4,7 @@
 # Keep this file in step with tools/web_template/custom.py. Built by .github/workflows/web_template_3d.yml into release
 # "web-template-3d" (branches: "web-template-3d-preview"). The live build does NOT use it yet (step 7 flips that).
 # Original notes from custom.py follow.
-# Built by .github/workflows/web_template.yml (emscripten 4.0.11, threads=no to match the Web preset's
+# Built by .github/workflows/web_template.yml (emscripten 6.0.12, threads=no to match the Web preset's
 # nothreads variant) and published to the "web-template-2d" release; build.yml exports with it when present.
 # The game is pure 2D, draws its own UI, ships English text, wav/ogg audio and png/jpg/webp art.
 # Check a new build with a real web boot + play test: a class the scripts need but the build lacks only

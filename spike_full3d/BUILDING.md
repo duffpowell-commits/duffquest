@@ -8,7 +8,7 @@ credit budget live in the full 3D plan doc. The short version is at the bottom o
 
 ## What this is
 
-`spike_full3d/` is a standalone Godot 4.7.2 project: one porch, Duff vs the Porch Pirate, then Marketplace
+`spike_full3d/` is a standalone Godot 4.8 project: one porch, Duff vs the Porch Pirate, then Marketplace
 Mike, then Sir Sends-It-Back. It is the seed of the full 3D game, which replaces the 2D game zone by zone. The 2D game at the repo
 root stays live on itch until the 3D game covers everything it does. Don't touch the 2D game from here.
 
@@ -108,7 +108,7 @@ Visual changes also need a real engine render saved in `docs/renders/porch3d/`
 
 ## Rules that came from mistakes
 
-- Godot 4.7.x only. Never downgrade.
+- Godot 4.8.x only. Never downgrade.
 - In `spike_full3d/`: no `class_name`, no `preload("res://...")` of main-project scripts (it's a separate project).
 - Public repo: no secrets, keys, tokens or `.env`. No family photos, no private chat logs. Real names only
   through the main game's `data/cast.json` tokens.
