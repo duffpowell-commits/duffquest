@@ -65,7 +65,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Install Android SDK packages for Godot 4.8
-        run: sdkmanager "build-tools;36.1.0" "platforms;android-36"
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.1.0" "platforms;android-36"
       - name: Install Godot + export templates
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o godot.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
