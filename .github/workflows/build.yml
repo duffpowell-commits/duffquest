@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: 4.7.2-stable
+  GODOT_VERSION: 4.8-stable
 
 jobs:
   test:
@@ -64,6 +64,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Install Android SDK packages for Godot 4.8
+        run: sdkmanager "build-tools;36.1.0" "platforms;android-36"
       - name: Install Godot + export templates
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o godot.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
@@ -107,7 +109,7 @@ jobs:
           grep -n "^version/code" export_presets.cfg
           echo "${{ github.run_number }}" > build_code.txt
           mkdir -p ~/.config/godot
-          cat > ~/.config/godot/editor_settings-4.7.tres <<TRES
+          cat > ~/.config/godot/editor_settings-4.8.tres <<TRES
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/android_sdk_path = "$ANDROID_HOME"
@@ -116,7 +118,7 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           TRES
-          cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
+          cp ~/.config/godot/editor_settings-4.8.tres ~/.config/godot/editor_settings-4.tres
       - name: Import
         run: godot --headless --path . --import || true
       - name: Export web

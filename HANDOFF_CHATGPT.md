@@ -32,7 +32,7 @@ Duff picked the name on Nov 26, 2026 (PR #222, merged).
 
 ## 3. Stack
 
-- Godot **4.7.2-stable**, GDScript only. No C#, no plugins that need a desktop.
+- Godot **4.8-stable**, GDScript only. No C#, no plugins that need a desktop.
 - The 2D game runs at a 640x360 viewport. The 3D project uses a 960x540 landscape viewport (stretch "expand"), the Compatibility renderer and Jolt physics.
 - Phones are the target platform (Android APK plus the web build on iPhone).
 - CI is GitHub Actions (`.github/workflows/build.yml`). Every push to `main` tests, exports web + APK, updates
@@ -42,7 +42,7 @@ Duff picked the name on Nov 26, 2026 (PR #222, merged).
 
 Duff works **only from his phone**. Never give him desktop steps. Anything that needs a computer runs in CI
 or in a cloud coding session.
-- Install Godot 4.7.2 Linux to `/usr/local/bin/godot`, then run `godot --headless --path . --import`.
+- Install Godot 4.8 Linux to `/usr/local/bin/godot`, then run `godot --headless --path . --import`.
 - 2D tests: `tools/test.sh`. It must print `ALL PASS (0 failed)` and no `SCRIPT ERROR`. Afterwards run
   `git checkout -- .godot/exported`.
 - 3D smoke test: `godot --headless --path spike_full3d --script smoke.gd`. Every line must be PASS.
