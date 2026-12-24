@@ -16,7 +16,7 @@ This is **not** the design and **not** an implementation. No game code, save or 
 | Handwritten month | `data/calendar.json` | Days 1-30 (November only): tag, card, fridge notes; headline days 10, 24, 28; `tag_from` hides a tag until its day. |
 | Random events | `data/daily_events.json` | 14 events. Effects: `energy`, `happy`, `money` (on wake), `shift_pay` (multiplier), `shift_modes`, `inspector`, `walk`, `spawn`, `needs_beaten`. |
 | Persistence | `scripts/main.gd` `daily_new_day()` (~l.6826), save key `daily` | Stores `{day, id, recent, falcor, thanks_day}`. Returns early if `daily.day == day_count`, so a reloaded morning does not roll again. |
-| One-headline rule | `main.gd` `daily_headline()`, `curveball_new_day()`, `docs/daily_life.md` | Calendar headline > random event > `life.gd` bill/money roll; the bill waits a day. |
+| One-headline rule | `main.gd` `daily_headline()`, `curveball_new_day()`, `docs/daily_life.md` | Calendar headline > random event > `life.gd` money-event roll. On a headline day the Life roll is skipped (`main.gd` ~l.6187); the next day rolls fresh (`life.gd` `roll_event`, day-seeded), so the skipped event is dropped, not held over. Obligations already owed (`owed`, overdue `bills`) still resolve first that morning (~l.6167-6186). |
 | Fridge UI | `scripts/fridge_calendar.gd` | 2D month grid + sticky notes. Not WRR art. |
 | Mornings | `scripts/mornings.gd` | Partner mornings, **line-by-line approved by Duff**. Do not reuse or edit without his sign-off. |
 
@@ -53,7 +53,7 @@ doc counted the 3 authored headline days as quiet (32.3%); corrected after the C
 | Immutable event ID | String `id` per event | **Reuse** the convention. |
 | Month/day window | Only weekday/weekend pool; calendar days fixed to November | **Adapt**: add a window (month, day range). `MONTHS` starts at November, so a June event has no home yet. |
 | Eligibility | `needs_beaten` = story bosses beaten (old DuffQuest) | **Do not inherit**. WRR needs its own conditions (flags, relationship, cash). |
-| Headline priority, max one per day incl. bills | Calendar > random > bill; bill waits | **Reuse the rule**, re-rank as authored > random twist > bill notice. Measured: 0 random events on headline days. |
+| Headline priority, max one per day incl. bills | Calendar > random > Life money event; a displaced Life event is dropped, not deferred (already-owed bills still resolve) | **Reuse the priority**, re-ranked as authored > random twist > bill notice. **New**: a displaced bill notice must be kept and delivered on a later day; the legacy pattern alone would lose it. Measured: 0 random events on headline days. |
 | Seeded positive/negative/quiet selection | Seeded; 22.3% truly quiet measured (no headline, no event), plus 10% authored-headline days that roll nothing; 1 month in 1000 has no truly quiet day | **Adapt**: legacy has no tone field (the probe had to infer it). Add an explicit `tone`. The quiet rate is a tunable. |
 | No duplicate recent event, no reload reroll | 5-day no-repeat (0 repeats measured); pick stored in save, early return on reload | **Reuse the pattern.** Note: `hash()` of an Array is stable across processes on the same engine build (measured), not promised across engine versions. Store the pick in the save (as legacy does), don't re-derive it. |
 | NPC / location | None | **New**. |
@@ -79,7 +79,7 @@ doc counted the 3 authored headline days as quiet (32.3%); corrected after the C
 | M2 | No duplicated penalty | A negative event's cost is charged exactly once across a save, a reload and a kill before the next save. |
 | M3 | Quiet days exist | Count only **truly quiet** days (no authored headline, no random twist, no bill notice); authored headline days are their own bucket. Over 1000 seeds the truly-quiet rate is inside the band Vig sets (legacy reference 22.3%), no all-quiet month, and every month has at least one truly quiet day (legacy misses this on 1 month in 1000). |
 | M4 | Positive and negative both occur | Every seed month has at least one positive and one negative event (explicit `tone`). |
-| M5 | At most one headline per day | Authored + random twist + bill notice never exceed one per day across 1000 seeds; a deferred bill lands later, not lost. |
+| M5 | At most one headline per day, displaced bill kept | Authored + random twist + bill notice never exceed one per day across 1000 seeds. A bill notice displaced by a headline is stored (saved) and delivered on a later eligible day, exactly once; a reload between displacement and delivery keeps it. (New behaviour: legacy drops displaced Life events.) |
 | M6 | No recent repeat, no reroll | Zero repeats inside the no-repeat window; reloading N times on the same morning never changes the pick. |
 | M7 | Consequence persists | A relationship/vendor flag set on day d is still set on day d+k after save/reload and fires its callback. |
 | M8 | All three endings reachable without grind | A scripted route reaches financial + relationship + fulfillment (all-three epilogue) with at most the optional-shift count Vig sets. |
