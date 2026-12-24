@@ -61,7 +61,7 @@ or in a cloud coding session.
 - **One signing key for everything** (the "keystone"). Never generate a new key.
 - **Flow:** branch, then PR, then green CI, then merge. No force pushes and no direct pushes to `main`. A red CI run means nothing ships.
 - **Rule lock:** a PR that changes the rules (`CLAUDE.md` rule sections, `.claude/`, `standards/` and similar)
-  stays blocked until Duff adds the `duff-ok` label himself. Never add that label or work around it.
+  gets a `rule-lock` status that says RULE CHANGE. The reviewer names every rule file it changes. (Duff retired the `duff-ok` label.)
 - Run `git fetch` before you start and before you push. Bots also commit to `main`.
 
 ## 6. Where things stand (Nov 26, 2026)
