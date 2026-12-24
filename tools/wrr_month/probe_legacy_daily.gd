@@ -40,10 +40,13 @@ func _initialize() -> void:
 	var digest := ""
 	for s in range(1, 6): digest += ",".join(PackedStringArray(_run_month(s, 5))) + "|"
 	print("cross-process digest seeds1-5 sha256=%s" % digest.sha256_text().substr(0, 16))
+	# Quiet days (Codex review, PR #255): an empty roll on an authored headline day is not a quiet day.
+	# authored = empty because the calendar day is a headline; truly_quiet = no authored headline and no
+	# random event (bills are outside this probe).
 	for beaten in [0, 5]:
-		var quiet := 0; var total := 0; var dup := 0; var on_headline := 0
+		var authored := 0; var truly_quiet := 0; var total := 0; var dup := 0; var on_headline := 0
 		var counts := {}; var tones := {"positive": 0, "negative": 0, "neutral": 0}
-		var quiet_months := 0; var max_streak := 0
+		var months_no_quiet := 0; var months_all_quiet := 0; var max_streak := 0
 		for s in range(1, seeds + 1):
 			var m := _run_month(s * 7919 + 13, beaten)
 			var streak := 0; var mq := 0
@@ -51,7 +54,10 @@ func _initialize() -> void:
 				total += 1
 				var id: String = m[i]
 				if id == "":
-					quiet += 1; mq += 1; streak = 0
+					streak = 0
+					if headline_days.has(i + 1): authored += 1
+					else:
+						truly_quiet += 1; mq += 1
 					continue
 				streak += 1; max_streak = maxi(max_streak, streak)
 				if headline_days.has(i + 1): on_headline += 1
@@ -59,9 +65,11 @@ func _initialize() -> void:
 				tones[_tone(Daily.event(id))] += 1
 				for j in range(maxi(0, i - no_repeat), i):
 					if m[j] == id: dup += 1
-			if mq == Daily.MONTH_LEN: quiet_months += 1
-		print("beaten=%d seeds=%d days=%d quiet=%.1f%% events_on_headline_days=%d repeats_within_%d_days=%d longest_event_streak=%d all_quiet_months=%d" % [
-			beaten, seeds, total, 100.0 * quiet / total, on_headline, no_repeat, dup, max_streak, quiet_months])
+			if mq == 0: months_no_quiet += 1
+			if mq == Daily.MONTH_LEN - headline_days.size(): months_all_quiet += 1
+		print("beaten=%d seeds=%d days=%d empty_rolls=%d (authored_headline=%d, truly_quiet=%d = %.1f%% of days) events_on_headline_days=%d repeats_within_%d_days=%d longest_event_streak=%d months_without_truly_quiet_day=%d months_all_quiet=%d" % [
+			beaten, seeds, total, authored + truly_quiet, authored, truly_quiet, 100.0 * truly_quiet / total,
+			on_headline, no_repeat, dup, max_streak, months_no_quiet, months_all_quiet])
 		print("  tone of rolled events (by effect sign): %s" % str(tones))
 		var keys := counts.keys(); keys.sort()
 		var parts: PackedStringArray = []
@@ -71,6 +79,15 @@ func _initialize() -> void:
 		for e in events:
 			if not counts.has(str(e["id"])): never.append(str(e["id"]))
 		print("  never rolled: %s" % (", ".join(never) if never.size() else "none"))
+	# Continuation past day 30 (Codex review): the date display cycles, the handwritten entry does not.
+	for d in [10, 40]:
+		var e := Daily.entry(d)
+		print("day %d: shown as %s %d, entry keys=%s headline=%s" % [d, Daily.month_name(d), Daily.day_of_month(d),
+			str(e.keys()), str(bool(e.get("headline", false)))])
+	var rolled_40 := 0
+	for s in range(1, seeds + 1):
+		if Daily.roll(40, (FIRST_WEEKDAY + 39) % 7, [], 5, s * 7919 + 13) != "": rolled_40 += 1
+	print("day 40 random event rolled on %d/%d seeds (no authored headline protects it; day 10 rolls 0 by design)" % [rolled_40, seeds])
 	# $72 coupling: WRR day.gd computes pay as compute_pay(full, state.stations.size(), A) * Daily.shift_pay("").
 	# Its six player stations append 8 legacy slots (STATION_BATCHES: fryer and pass add two each) = Shift.FULL.
 	var slots := Shift.FULL.size()

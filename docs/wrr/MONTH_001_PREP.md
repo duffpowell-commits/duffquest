@@ -29,15 +29,21 @@ Its save is `user://full_day_preview.json` (one day). Its only contact point wit
 ```
 calendar headline days=[10, 24, 28] (random events skipped there)
 determinism same-process 50 seeds: identical          cross-process digest seeds1-5 sha256=bf61d22ca5706d00
-beaten=0: quiet=32.3% events_on_headline_days=0 repeats_within_5_days=0 longest_event_streak=13 all_quiet_months=0
+beaten=0: empty_rolls=9694 of 30000 = authored_headline 3000 + truly_quiet 6694 (22.3% of days)
+          events_on_headline_days=0 repeats_within_5_days=0 longest_event_streak=13
+          months_without_truly_quiet_day=1 (of 1000) months_all_quiet=0
           tone {positive 10773, negative 6429, neutral 3104}; never rolled: boss_tips
-beaten=5: quiet=32.3% (same rules); tone {positive 11489, negative 5993, neutral 2824}; every event rolls
+beaten=5: same quiet split; tone {positive 11489, negative 5993, neutral 2824}; every event rolls
+day 10: shown as NOVEMBER 10, handwritten entry, headline=true
+day 40: shown as DECEMBER 10, entry={} (nothing handwritten), random event on 764/1000 seeds
 WRR pay with no event (day.gd formula, 8 legacy slots) = $72
 trap: counting the 6 player stations instead gives $57
 legacy events that would move the fixed pay: inspector->$90, boss_tips->$108, double_tips->$90, short_staffed->$108
 ```
 
 Reproduce: `godot --headless --path . --script tools/wrr_month/probe_legacy_daily.gd -- 1000`.
+"Truly quiet" = no authored headline and no random event (bills are outside the probe). The first version of this
+doc counted the 3 authored headline days as quiet (32.3%); corrected after the Codex review on #255.
 "Tone" is the probe's own sign of the effects (money + happy + energy/2 + pay change), not a design label.
 
 ## 3. Compatibility with the WRR-MONTH-001 requirements
@@ -48,14 +54,14 @@ Reproduce: `godot --headless --path . --script tools/wrr_month/probe_legacy_dail
 | Month/day window | Only weekday/weekend pool; calendar days fixed to November | **Adapt**: add a window (month, day range). `MONTHS` starts at November, so a June event has no home yet. |
 | Eligibility | `needs_beaten` = story bosses beaten (old DuffQuest) | **Do not inherit**. WRR needs its own conditions (flags, relationship, cash). |
 | Headline priority, max one per day incl. bills | Calendar > random > bill; bill waits | **Reuse the rule**, re-rank as authored > random twist > bill notice. Measured: 0 random events on headline days. |
-| Seeded positive/negative/quiet selection | Seeded, 32.3% quiet measured (75% roll minus headline days and empty pools) | **Adapt**: legacy has no tone field (the probe had to infer it). Add an explicit `tone`. The quiet rate is a tunable. |
+| Seeded positive/negative/quiet selection | Seeded; 22.3% truly quiet measured (no headline, no event), plus 10% authored-headline days that roll nothing; 1 month in 1000 has no truly quiet day | **Adapt**: legacy has no tone field (the probe had to infer it). Add an explicit `tone`. The quiet rate is a tunable. |
 | No duplicate recent event, no reload reroll | 5-day no-repeat (0 repeats measured); pick stored in save, early return on reload | **Reuse the pattern.** Note: `hash()` of an Array is stable across processes on the same engine build (measured), not promised across engine versions. Store the pick in the save (as legacy does), don't re-derive it. |
 | NPC / location | None | **New**. |
 | Optional activity/shift, time/cash tradeoff | `shift_pay` multiplier, `shift_modes` | **Do not inherit `shift_pay`**: 4 of 14 events would move the fixed $72 to $90-$108 (measured). An extra shift must be separate, opt-in income; the $72 base stays. |
 | Persistent consequence + callback | One-off special cases (`falcor`, `thanks_day`) | **New**: a general flag/consequence store, saved. |
 | Four weekly pressure themes | None | **New** (weights per week; no forced order). |
 | Three endings + all-three epilogue, gala reflects choices | Gala invite on fixed day 24 + $100k fund (old content) | **Do not inherit** old names, grading or pay rules. Endings need new tallies. |
-| Continuation + fresh run | Legacy month repeats calendar past day 30 | Open (design says implementation TBD). |
+| Continuation + fresh run | Past day 30 the date display cycles (day 40 shows DECEMBER 10) but `entry()` returns `{}`: no handwritten content, no authored headlines, random events only | **New**: month 2 needs its own authored days. Open (design says implementation TBD). |
 
 ## 4. Traps for whoever implements it
 
@@ -71,7 +77,7 @@ Reproduce: `godot --headless --path . --script tools/wrr_month/probe_legacy_dail
 |---|---|---|
 | M1 | Deterministic reload | Same run seed and day gives the same pick; save after the morning roll, reload, same id and effects applied once (cash/energy/relationship unchanged by the reload). |
 | M2 | No duplicated penalty | A negative event's cost is charged exactly once across a save, a reload and a kill before the next save. |
-| M3 | Quiet days exist | Over 1000 seeds, quiet-day rate inside the band Vig sets (legacy reference 32.3%); no all-quiet month; no month without a quiet day. |
+| M3 | Quiet days exist | Count only **truly quiet** days (no authored headline, no random twist, no bill notice); authored headline days are their own bucket. Over 1000 seeds the truly-quiet rate is inside the band Vig sets (legacy reference 22.3%), no all-quiet month, and every month has at least one truly quiet day (legacy misses this on 1 month in 1000). |
 | M4 | Positive and negative both occur | Every seed month has at least one positive and one negative event (explicit `tone`). |
 | M5 | At most one headline per day | Authored + random twist + bill notice never exceed one per day across 1000 seeds; a deferred bill lands later, not lost. |
 | M6 | No recent repeat, no reroll | Zero repeats inside the no-repeat window; reloading N times on the same morning never changes the pick. |
@@ -79,10 +85,11 @@ Reproduce: `godot --headless --path . --script tools/wrr_month/probe_legacy_dail
 | M8 | All three endings reachable without grind | A scripted route reaches financial + relationship + fulfillment (all-three epilogue) with at most the optional-shift count Vig sets. |
 | M9 | Fixed pay + six stations untouched | Shift pay is $72 on every day, event days included; extra shift pay is a separate line; the six stations and their grading are byte-for-byte the frozen behaviour. |
 | M10 | Legacy untouched | `tools/test.sh` still prints `ALL PASS (0 failed)`; `daily.gd`, `calendar.json`, `daily_events.json`, `mornings.gd` unchanged. |
+| M11 | Month 2 is authored | Day 10 vs day 40: day 40 has its own authored entry or headline rule, not `{}`; a continuing run keeps flags from month 1. |
 
 ## 6. Open questions for Vig (design owner), not Duff
 
-1. Quiet-day band and the positive/negative mix you want (legacy reference: 32% quiet, about 1.7 positive per negative).
+1. Truly-quiet-day band and the positive/negative mix you want (legacy reference: 22.3% truly quiet plus 3 authored headline days a month, about 1.7 positive per negative). Should a month be guaranteed at least one truly quiet day?
 2. Does optional extra-shift income go on top of the fixed $72, and is it capped per week?
 3. Which month does WRR's day 1 fall in? The first template example is a June crowd date, but the legacy calendar only knows November-April.
 4. At day 30: continue into month 2 with the same flags, or fresh run only, for the first build?
