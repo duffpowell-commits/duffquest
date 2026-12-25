@@ -1,11 +1,11 @@
 {
  "games": {
   "5316309": {
-   "downloads_count": 0,
+   "downloads_count": 1,
    "purchases_count": 0,
    "title": "Wash, Rinse, Regret",
    "url": "https://3-eyedfox.itch.io/duff-quest",
-   "views_count": 95
+   "views_count": 98
   },
   "5453423": {
    "downloads_count": 4,
@@ -141,5 +141,5 @@
    "views_count": 4
   }
  },
- "ts": 1798161919
+ "ts": 1798195471
 }
