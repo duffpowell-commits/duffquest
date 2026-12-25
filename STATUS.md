@@ -3,8 +3,8 @@
 Short page. Read this first. Details live in `TRACKER.md` and `reference.md`.
 
 ## Live
-- `main` ships on every green push: parse, `test_daily`, smoke, web export, debug APK, the `dev` release, and itch (`dufftkyosht/duff-quest:html`).
-- Web: itch, and the home-screen build at https://duffpowell-commits.github.io/duffquest/ (family copy at `/family/`).
+- `main` ships on every green push: parse, `test_daily`, smoke, web export, debug APK and the `dev` release. Nothing here uploads to itch since Dec 24, 2026: that page is Wash, Rinse, Regret's now.
+- Web: the home-screen build at https://duffpowell-commits.github.io/duffquest/ (family copy at `/family/`).
 - APKs on the `dev` release: `duffquest-public.apk` (itch edition) and `duffquest.apk` (family edition, never posted in public).
 - Eleven side quests. IGN review v7: game 8.9/10, launch 3/10 (`docs/reviews/ign_review_2026-11-19_v7.md`).
 
