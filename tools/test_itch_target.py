@@ -1,44 +1,41 @@
 #!/usr/bin/env python3
-"""Offline regression for WRR's stable itch project selection and preview guards."""
-import json
+"""Offline check: no workflow here uploads to itch.io, and preview builds stay off main.
+
+https://3-eyedfox.itch.io/duff-quest is Wash, Rinse, Regret's page now. This repo's build used to push
+the 2D game there on every main build. Duff turned that off on Dec 24, 2026.
+"""
 from pathlib import Path
-import subprocess
+import re
 import unittest
 
-URL = "https://3-eyedfox.itch.io/duff-quest"
-WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/build.yml").read_text()
-SELECT = next(line.strip() for line in WORKFLOW.splitlines() if line.strip().startswith("url=$(echo "))
+FOLDER = Path(__file__).resolve().parents[1] / ".github/workflows"
+BUILD = (FOLDER / "build.yml").read_text()
+# butler is the only tool that sends files to itch: its download, a push, or the page as a push target.
+UPLOAD = re.compile(r"broth\.itch\.zone|butler\s+push|[\"' ](3-eyedfox|dufftkyosht)/duff-quest|ship_itch\.sh")
 
-class ReleasePlumbingTest(unittest.TestCase):
-    def select(self, games, valid):
-        payload = json.dumps(games) if not isinstance(games, str) else games
-        run = subprocess.run(["bash", "-c", 'games="$1"\n' + SELECT + '\nprintf "%s" "$url"', "--", payload],
-                             capture_output=True, text=True)
-        self.assertEqual(run.returncode == 0, valid)
-        if valid:
-            self.assertEqual(run.stdout, URL)
 
-    def test_renamed_project(self):
-        self.select({"games": [{"title": "Wash, Rinse, Regret", "url": URL}]}, True)
+class ItchTest(unittest.TestCase):
+    def test_nothing_uploads_to_itch(self):
+        files = sorted(FOLDER.glob("*.y*ml"))
+        self.assertIn("build.yml", [f.name for f in files])
+        found = [f"{f.name}:{n}: {line.strip()}" for f in files
+                 for n, line in enumerate(f.read_text().splitlines(), 1) if UPLOAD.search(line)]
+        self.assertEqual(found, [])
 
-    def test_title_does_not_matter(self):
-        self.select({"games": [{"title": "Other Duff", "url": "https://elsewhere.itch.io/duff-quest"},
-                               {"title": "Fork Around", "url": URL}]}, True)
-
-    def test_refuse_ambiguous_or_wrong(self):
-        for data in ({"games": []}, {"games": [{"url": URL}, {"url": URL}]},
-                     {"games": [{"url": "https://elsewhere.itch.io/duff-quest"}]},
-                     {"games": [{"url": "https://3-eyedfox.itch.io/other"}]}, "not json"):
-            with self.subTest(data=data):
-                self.select(data, False)
+    def test_the_check_sees_an_upload(self):
+        for line in ("curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default",
+                     './butler/butler push build/web "$target:html"', 'target="3-eyedfox/duff-quest"',
+                     "tools/ship_itch.sh"):
+            with self.subTest(line=line):
+                self.assertTrue(UPLOAD.search(line))
 
     def test_preview_guards(self):
-        guards = [line for line in WORKFLOW.splitlines() if "if: github.event_name == 'push'" in line
+        guards = [line for line in BUILD.splitlines() if "if: github.event_name == 'push'" in line
                   and "refs/heads/main" in line and "candidate/full-day-loop-recovered" in line]
         self.assertEqual(len(guards), 2)
         for guard in guards:
             self.assertIn("github.ref != 'refs/heads/fix/wrr-release-plumbing'", guard)
-        self.assertIn('target="3-eyedfox/duff-quest"', WORKFLOW)
+
 
 if __name__ == "__main__":
     unittest.main()
