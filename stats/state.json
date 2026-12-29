@@ -128,7 +128,9 @@
   },
   "5489084": {
    "first": true,
-   "milestones": [],
+   "milestones": [
+    100
+   ],
    "purchases": 0,
    "spike_day": "2026-12-03"
   },
