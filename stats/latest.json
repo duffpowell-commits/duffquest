@@ -1,11 +1,11 @@
 {
  "games": {
   "5316309": {
-   "downloads_count": 1,
+   "downloads_count": 2,
    "purchases_count": 0,
    "title": "Wash, Rinse, Regret",
    "url": "https://3-eyedfox.itch.io/duff-quest",
-   "views_count": 107
+   "views_count": 110
   },
   "5453423": {
    "downloads_count": 5,
@@ -146,7 +146,14 @@
    "title": "Grandma's House Rules",
    "url": "https://3-eyedfox.itch.io/grandmas-house-rules",
    "views_count": 2
+  },
+  "5850036": {
+   "downloads_count": 0,
+   "purchases_count": 0,
+   "title": "Total Foxup",
+   "url": "https://3-eyedfox.itch.io/total-foxup",
+   "views_count": 0
   }
  },
- "ts": 1798650385
+ "ts": 1798674202
 }
