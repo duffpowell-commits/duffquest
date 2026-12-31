@@ -242,7 +242,7 @@
    "spike_day": ""
   },
   "5850036": {
-   "first": false,
+   "first": true,
    "milestones": [],
    "purchases": 0,
    "spike_day": ""
