@@ -23,8 +23,14 @@ func _init() -> void:
 		var read: = icon_path != "" and icon.load_png_from_buffer(FileAccess.get_file_as_bytes(icon_path)) == OK
 		check("app icon: %s is a %d px picture" % want, read and icon.get_size() == Vector2i(want[1], want[1]))
 		if read and want[0] in ["adaptive_foreground_432x432", "adaptive_monochrome_432x432"]:
-			var edge: = icon.get_used_rect()          # round phones show a circle 288 across, in the middle
-			check("app icon: nothing in %s is cut off by a round phone" % want[0], Rect2i(72, 72, 288, 288).encloses(edge) and edge.size.x > 120)
+			var outside: = 0                          # round phones show a circle 288 across, in the middle
+			var drawn: = 0
+			for y in 432:
+				for x in 432:
+					if icon.get_pixel(x, y).a > 0.1:
+						drawn += 1
+						if Vector2(x - 215.5, y - 215.5).length() > 140.0: outside += 1
+			check("app icon: nothing in %s is cut off by a round phone (%d dots outside)" % [want[0], outside], outside == 0 and drawn > 5000)
 	# In-app updater (Nov 23 review): LATER holds for that build; a newer one is still offered.
 	var Up: = load("res://scripts/updater.gd")
 	check("updater: newer build offered", Up.should_offer(5, 4, 0))
