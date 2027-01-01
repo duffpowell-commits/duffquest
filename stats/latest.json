@@ -1,32 +1,32 @@
 {
  "games": {
   "5316309": {
-   "downloads_count": 3,
+   "downloads_count": 6,
    "purchases_count": 0,
    "title": "Wash, Rinse, Regret",
    "url": "https://3-eyedfox.itch.io/duff-quest",
-   "views_count": 122
+   "views_count": 128
   },
   "5453423": {
-   "downloads_count": 6,
+   "downloads_count": 7,
    "purchases_count": 0,
    "title": "Rush: Kitchen Tactics",
    "url": "https://3-eyedfox.itch.io/rush",
-   "views_count": 70
+   "views_count": 75
   },
   "5489060": {
-   "downloads_count": 5,
+   "downloads_count": 6,
    "purchases_count": 0,
    "title": "No One Owns Tomorrow",
    "url": "https://3-eyedfox.itch.io/no-one-owns-tomorrow",
-   "views_count": 62
+   "views_count": 66
   },
   "5489084": {
-   "downloads_count": 17,
+   "downloads_count": 19,
    "purchases_count": 0,
    "title": "Lethemoor",
    "url": "https://3-eyedfox.itch.io/lethemoor",
-   "views_count": 117
+   "views_count": 130
   },
   "5575038": {
    "downloads_count": 0,
@@ -120,11 +120,11 @@
    "views_count": 7
   },
   "5653383": {
-   "downloads_count": 3,
+   "downloads_count": 5,
    "purchases_count": 0,
    "title": "Salt & Articles",
    "url": "https://3-eyedfox.itch.io/pirate-rpg",
-   "views_count": 26
+   "views_count": 34
   },
   "5665040": {
    "downloads_count": 0,
@@ -134,26 +134,26 @@
    "views_count": 5
   },
   "5716929": {
-   "downloads_count": 1,
+   "downloads_count": 3,
    "purchases_count": 0,
    "title": "The Devil You Owe",
    "url": "https://3-eyedfox.itch.io/the-devil-you-owe",
-   "views_count": 28
+   "views_count": 37
   },
   "5753995": {
    "downloads_count": 0,
    "purchases_count": 0,
    "title": "The Winter We Keep",
    "url": "https://3-eyedfox.itch.io/grandmas-house-rules",
-   "views_count": 6
+   "views_count": 9
   },
   "5850036": {
    "downloads_count": 1,
    "purchases_count": 0,
    "title": "Total Foxup",
    "url": "https://3-eyedfox.itch.io/total-foxup",
-   "views_count": 14
+   "views_count": 19
   }
  },
- "ts": 1798787309
+ "ts": 1798824831
 }
