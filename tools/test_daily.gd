@@ -14,6 +14,17 @@ func check(name: String, ok: bool) -> void:
 		fails += 1
 
 func _init() -> void:
+	# The phone's home screen shows the whole pan (Duff, Jan 1 2027, from the icon sheet: "10"). Without these the export cuts up icon.png.
+	var presets: = ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	for want in [["main_192x192", 192], ["adaptive_foreground_432x432", 432], ["adaptive_background_432x432", 432], ["adaptive_monochrome_432x432", 432]]:
+		var icon_path: = str(presets.get_value("preset.1.options", "launcher_icons/" + want[0], ""))
+		var icon: = Image.new()
+		var read: = icon_path != "" and icon.load_png_from_buffer(FileAccess.get_file_as_bytes(icon_path)) == OK
+		check("app icon: %s is a %d px picture" % want, read and icon.get_size() == Vector2i(want[1], want[1]))
+		if read and want[0] in ["adaptive_foreground_432x432", "adaptive_monochrome_432x432"]:
+			var edge: = icon.get_used_rect()          # round phones show a circle 288 across, in the middle
+			check("app icon: nothing in %s is cut off by a round phone" % want[0], Rect2i(72, 72, 288, 288).encloses(edge) and edge.size.x > 120)
 	# In-app updater (Nov 23 review): LATER holds for that build; a newer one is still offered.
 	var Up: = load("res://scripts/updater.gd")
 	check("updater: newer build offered", Up.should_offer(5, 4, 0))
